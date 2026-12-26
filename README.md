@@ -9,6 +9,7 @@ Make shirts and pants for [BrickPlanet](https://www.brickplanet.com) in your bro
 - Paint on a flat template that has the avatar's real shape, or right on the avatar
 - Switch between the male and the female avatar
 - Fill, brush, patterns, pictures and text
+- Ready-made shading, from soft folds to crystal, to put over your colours
 - Layers, and a history of your last 50 steps
 - Colours look the way BrickPlanet's light shows them
 - Save gives you the picture to upload to BrickPlanet

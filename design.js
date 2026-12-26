@@ -7,7 +7,7 @@
 // shape there and goes on round the corners. See net.js. The two avatars wear the same
 // picture, so changing from one to the other never changes a design.
 
-import { KINDS, SIZE } from './layout.js';
+import { KINDS, SIZE, trace } from './layout.js';
 import { SCALE, around, asOn, bodyNow, carry, facing, sideOf, spotOn, spread, zonesNear } from './net.js';
 
 export function makeCanvas(w, h, forReading = false) {
@@ -17,7 +17,7 @@ export function makeCanvas(w, h, forReading = false) {
   return [canvas, canvas.getContext('2d', { willReadFrequently: forReading })];
 }
 
-function pixelsOf(image) {
+export function pixelsOf(image) {
   const [, ctx] = makeCanvas(SIZE, SIZE, true);
   if (image) ctx.drawImage(image, 0, 0, SIZE, SIZE);
   return ctx.getImageData(0, 0, SIZE, SIZE);
@@ -26,8 +26,40 @@ function pixelsOf(image) {
 // A garment made elsewhere, the way BrickPlanet shows it: see-through paint is taken for solid.
 function solid(picture) {
   const { data } = picture;
-  for (let k = 3; k < data.length; k += 4) if (data[k]) data[k] = 255;
+  for (let k = 3; k < data.length; k += 4) data[k] = data[k] > 1 ? 255 : 0; // 1 is bare, see compose
   return picture;
+}
+
+// Which pixels of the template the body wears, and the ones just around those, each with the
+// nearest worn one: they get its colour, so that nothing else shows along the seams.
+const RIM = 8;
+const templates = {};
+function templateOf(kind) {
+  if (templates[kind]) return templates[kind];
+  const [, ctx] = makeCanvas(SIZE, SIZE, true);
+  for (const { shapes } of KINDS[kind].zones) {
+    trace(ctx, shapes);
+    ctx.fill('evenodd');
+  }
+  const { data } = ctx.getImageData(0, 0, SIZE, SIZE);
+  const worn = Uint8Array.from({ length: SIZE * SIZE }, (_, i) => (data[i * 4 + 3] > 127 ? 1 : 0));
+  const nearest = Int32Array.from(worn, (is, i) => (is ? i : -1));
+  const rim = [];
+  let edge = [...nearest.keys()].filter((i) => worn[i]);
+  for (let far = 0; far < RIM; far++) {
+    const next = [];
+    for (const i of edge) {
+      const x = i % SIZE;
+      for (const [to, inside] of [[i - 1, x > 0], [i + 1, x < SIZE - 1], [i - SIZE, i >= SIZE], [i + SIZE, i < SIZE * (SIZE - 1)]]) {
+        if (!inside || nearest[to] >= 0) continue;
+        nearest[to] = nearest[i];
+        rim.push([to, nearest[i]]);
+        next.push(to);
+      }
+    }
+    edge = next;
+  }
+  return templates[kind] = { worn, rim };
 }
 
 const parse = (colour) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
@@ -158,7 +190,7 @@ const foldsOf = (kind, s) => (s.loose ? around(kind, sideOf(kind, s.on)) : new M
 let versions = 0;
 const STEPS = 50; // that undo can take back
 const newLayer = (name, paint = new ImageData(SIZE, SIZE)) => (
-  { id: crypto.randomUUID(), name, visible: true, opacity: 1, paint, stickers: [], shared: false, version: ++versions });
+  { id: crypto.randomUUID(), name, visible: true, opacity: 1, paint, stickers: [], shade: false, shared: false, version: ++versions });
 const FIRST = 'Background';
 
 export class Design {
@@ -197,6 +229,7 @@ export class Design {
   pixels() {
     const { layer } = this;
     if (layer.shared) Object.assign(layer, { paint: new ImageData(layer.paint.data.slice(), SIZE), shared: false });
+    layer.shade = false; // from now on it is the user's own
     return layer.paint.data;
   }
 
@@ -250,6 +283,15 @@ export class Design {
     this.insert(newLayer(`Layer ${n}`));
   }
 
+  // Lays ready-made shading over the design, as a layer of its own. The one being worked on
+  // stays that, so paint goes below the shading. Shading that is still as it came makes way.
+  shade(name, paint) {
+    const old = this.layers.find((l) => l.shade && !l.stickers.length);
+    if (old) Object.assign(old, { name, paint, shared: true, visible: true, version: ++versions });
+    else this.layers.splice(this.layers.indexOf(this.layer) + 1, 0, { ...newLayer(name, paint), shade: true, shared: true });
+    this.changed = true;
+  }
+
   copyLayer() {
     const { layer } = this;
     layer.shared = true;
@@ -290,7 +332,7 @@ export class Design {
     const solid = upper.opacity === 1; // then its pictures and text can stay as they are, on top
     if (solid) cover(paint, upper.paint, 1);
     else this.blend(paint, upper);
-    this.layers.splice(at - 1, 2, { ...lower, opacity: 1, paint, shared: false, stickers: solid ? upper.stickers : [] });
+    this.layers.splice(at - 1, 2, { ...lower, opacity: 1, paint, shared: false, shade: false, stickers: solid ? upper.stickers : [] });
     this.active = lower.id;
     if (!this.sticker) this.selected = null;
     this.changed = true;
@@ -553,14 +595,19 @@ export class Design {
       this.flatCtx.putImageData(this.done, 0, 0);
       hides.forEach(([pixel], i) => { pixels[pixel] = own[i]; });
     }
-    // As BrickPlanet takes see-through paint for solid, mix it with the black that shows below it.
+    // As BrickPlanet takes see-through paint for solid, mix it with the white body below it.
+    // With no paint the body is bare: white that is as see-through as can be, as a canvas
+    // forgets the colour of what is fully see-through and BrickPlanet would show that black.
     const { data } = this.done;
+    const { worn, rim } = templateOf(this.kind);
     for (let k = 0; k < data.length; k += 4) {
       const alpha = data[k + 3];
-      if (!alpha || alpha === 255) continue;
-      for (let c = 0; c < 3; c++) data[k + c] = (data[k + c] * alpha) / 255;
-      data[k + 3] = 255;
+      if (alpha === 255 || (!alpha && !worn[k / 4])) continue;
+      for (let c = 0; c < 3; c++) data[k + c] = (data[k + c] * alpha + 255 * (255 - alpha)) / 255;
+      data[k + 3] = alpha ? 255 : 1;
     }
+    const all = new Uint32Array(data.buffer);
+    for (const [pixel, from] of rim) all[pixel] = all[from];
     this.wornCtx.putImageData(this.done, 0, 0);
     this.changed = false;
     return this.worn;
@@ -570,7 +617,7 @@ export class Design {
   colourAt({ side, u, v }) {
     const ctx = side.part === 'Pelvis' ? this.artCtx : this.flatCtx;
     const [r, g, b, a] = ctx.getImageData(Math.min(SIZE - 1, Math.max(0, Math.floor(u))), Math.min(SIZE - 1, Math.max(0, Math.floor(v))), 1, 1).data;
-    return a ? [r, g, b].map((n) => Math.round((n * a) / 255)) : null;
+    return a ? [r, g, b].map((n) => Math.round((n * a + 255 * (255 - a)) / 255)) : null;
   }
 
   // Whether there is nothing to see.
@@ -619,9 +666,9 @@ export async function pack({ layers, active }) {
   return {
     active,
     layers: await Promise.all(layers.map(async (layer) => {
-      const { id, name, visible, opacity } = layer;
+      const { id, name, visible, opacity, shade } = layer;
       const stickers = layer.stickers.map(({ image, ...rest }) => rest);
-      return { id, name, visible, opacity, stickers, paint: await fileOf(layer) };
+      return { id, name, visible, opacity, shade, stickers, paint: await fileOf(layer) };
     })),
   };
 }

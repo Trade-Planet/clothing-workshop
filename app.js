@@ -3,12 +3,13 @@
 
 import { KINDS, SIZE } from './layout.js';
 import { BODIES, SCALE, around, boxOf, sideOf, spotAt, spotOn, useBody, zonesNear } from './net.js';
-import { Design, dropLayers, drawText, keep, keepLayers, layersOf, makeCanvas, pack, recall } from './design.js';
+import { Design, dropLayers, drawText, keep, keepLayers, layersOf, makeCanvas, pack, pixelsOf, recall } from './design.js';
 import { SKIN, createBody } from './body.js';
 import { createFlat } from './flat.js';
 import { seenAs } from './light.js';
 import { createPicker } from './picker.js';
 import { createGuide } from './guide.js';
+import { shadesFor } from './shading.js';
 import * as host from './host.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -715,6 +716,31 @@ $('#layer-more').onclick = () => showLayerOptions($('#layer-options').hidden);
 undoable('Rename layer', $('#layer-name'), (layer, i) => { layer.name = i.value; drawLayers(); }, () => design().layer);
 undoable('Layer opacity', $('#layer-opacity'), (layer, i) => { layer.opacity = i.value / 100; drawLayers(); }, () => design().layer);
 
+// ---- ready-made shading ----------------------------------------------------
+
+const shadePaint = new Map(); // picture -> a promise of its paint
+async function shade({ name, picture }) {
+  const d = design();
+  try {
+    if (!shadePaint.has(picture)) {
+      shadePaint.set(picture, fetch(picture).then((res) => {
+        if (!res.ok) throw new Error(res.status);
+        return res.blob();
+      }).then(createImageBitmap).then(pixelsOf));
+    }
+    const paint = await shadePaint.get(picture);
+    d.remember(`Shading: ${name}`);
+    d.shade(name, paint);
+    redraw();
+  } catch (err) {
+    console.warn(err);
+    shadePaint.delete(picture); // to try again next time
+    toast(`“${name}” didn't load. Try again.`);
+  }
+}
+const shadeTiles = () => shadesFor(settings.kind).map((style) => el('button', { title: style.name, onclick: () => shade(style) },
+  el('img', { src: style.small, alt: '' }), el('span', { className: 'label', textContent: style.name })));
+
 // Dragging a layer to another place in the list.
 function layerDrop(e) {
   const node = e.target.closest('.layer');
@@ -858,7 +884,7 @@ $('#swap').onclick = () => {
 const HINTS = {
   fill: 'Click a side, on the template or on the avatar.',
   brush: 'Paint on the template or on the avatar. Drag beside the avatar to turn it.',
-  eraser: 'Takes paint off the layer you picked. Parts with no paint on any layer turn black, like on BrickPlanet.',
+  eraser: 'Takes paint off the layer you picked. Parts with no paint on any layer show the bare body.',
   picker: 'Click a painted spot to take its colour.',
   move: 'Click a picture or text, then drag it. Drag its corners to resize and the top dot to turn it.',
 };
@@ -879,6 +905,7 @@ function drawButtons() {
     const [all, mine, ...rest] = partList().map(([value, textContent]) => ({ value, textContent }));
     $('#parts').replaceChildren(...[all, mine, ...rest].map((b) => el('button', b)));
     $('#flat-parts').replaceChildren(...[{ textContent: `Whole ${layout().title.toLowerCase()}` }, ...rest].map((b) => el('button', b)));
+    $('#shades').replaceChildren(...shadeTiles());
   }
   $('#flat-parts').firstChild.value = partial() ? 'mine' : settings.parts; // both show the whole garment here
   for (const group of document.querySelectorAll('[data-set]')) {
@@ -997,10 +1024,11 @@ window.addEventListener('keydown', (e) => {
 $('#name').addEventListener('input', (e) => { design().sheet.name = e.target.value; design().changed = true; });
 
 let saving = false;
+// Resolves to the file's name, or null if it did not work.
 async function save() {
   const d = design();
-  if (saving) return;
-  if (d.isEmpty()) { toast('There is nothing to save yet.'); return; }
+  if (saving) return null;
+  if (d.isEmpty()) { toast('There is nothing to save yet.'); return null; }
   saving = true;
   const change = unsaved.get(d.kind);
   try {
@@ -1018,15 +1046,17 @@ async function save() {
     drawButtons();
     keepNow(d, 'Saved');
     toast(host.savedAs(file, d.kind), 8000, d.kind);
+    return file;
   } catch (err) {
     toast(`Not saved. ${err.message}`, 6000);
+    return null;
   } finally {
     saving = false;
   }
 }
 $('#save').onclick = save;
 
-// layers are the ones it was made of, if they are known.
+// layers are the ones it was made of, if they are known. Resolves to whether it worked.
 async function openDesign(source, name, layers) {
   const d = design();
   try {
@@ -1040,8 +1070,10 @@ async function openDesign(source, name, layers) {
     d.sheet = { name, file: null, stamp: null }; // saving makes a new file, so the opened one stays as it was
     $('#opener').close();
     redraw();
+    return true;
   } catch {
     toast(`“${name}” can't be opened as a picture.`);
+    return false;
   }
 }
 
@@ -1050,9 +1082,10 @@ function drawOpener() {
   $('#opener-title').textContent = shelves[kind].name;
   $('#opener-tiles').replaceChildren(
     el('button', { onclick: () => openDesign(null, '') }, el('span', { className: 'blank' }), el('span', { className: 'label', textContent: 'Start new' })),
-    ...shelves[kind].pictures.map((p) => removable(kind, p, tile(p, async () => openDesign(
-      await (await fetch(host.pictureUrl(p))).blob(), stem(p.file), await layersOf(kind, p.file, p.files[p.file]).catch(() => null))))));
+    ...shelves[kind].pictures.map((p) => removable(kind, p, tile(p, () => openSaved(kind, p)))));
 }
+const openSaved = async (kind, p) => openDesign(
+  await (await fetch(host.pictureUrl(p))).blob(), stem(p.file), await layersOf(kind, p.file, p.files[p.file]).catch(() => null));
 $('#open').onclick = () => { drawOpener(); $('#opener').showModal(); };
 $('#opener-close').onclick = () => $('#opener').close();
 $('#opener').addEventListener('click', (e) => { if (e.target === $('#opener')) $('#opener').close(); });
@@ -1163,7 +1196,27 @@ function refresh() {
   return refreshing;
 }
 
-host.watch(refresh, (state, text) => { $('#live').dataset.state = state; $('#live').textContent = text; });
+// What a helper outside the page can work with. The web version has none.
+const workshop = {
+  settings, body, pieces, set, redraw, save, openDesign, openSaved, useColour,
+  design, layout, partList,
+  shelves: () => shelves,
+  piecesCanvas: $('#pieces'),
+  // Puts what was done on the page now: a page that nobody looks at gets no frames.
+  show() { piecesDirty = flatDirty = true; onFrame(); },
+  // Resolves once the page is ready for work, and nobody is in the middle of drawing.
+  async free() {
+    await ready;
+    if (!shownOnce || avatarStamp === '') await refresh();
+    if (!recalled) { onFrame(); recalled = true; }
+    for (let i = 0; drag; i++) {
+      if (i > 100) throw new Error('The user is drawing right now. Try again in a moment.');
+      await new Promise((r) => setTimeout(r, 100));
+    }
+  },
+  refresh,
+};
+host.watch(refresh, (state, text) => { $('#live').dataset.state = state; $('#live').textContent = text; }, workshop);
 
 drawSwatches();
 drawButtons();

@@ -21,7 +21,7 @@ const APART = {
 const VIEWS = {
   angle: [-Math.sin(0.4), 0.3, Math.cos(0.4)],
   front: [0, 0, 1], back: [0, 0, -1], left: [-1, 0, 0], right: [1, 0, 0],
-  top: [0, 1, 0.001], bottom: [0, -1, 0.001],
+  top: [0, 1, 0.001], bottom: [0, -1, 0.001], 'angle back': [Math.sin(0.4), 0.3, -Math.cos(0.4)],
 };
 
 const cutEnd = new THREE.MeshPhongMaterial({ shininess: SHINE, color: '#82868a' }); // where a limb is cut through
@@ -151,10 +151,11 @@ export function createBody(mount, { onFrame }) {
     const canvas = document.createElement('canvas');
     canvas.width = canvas.height = slot === 'face' ? 512 : SIZE;
     textures[slot] = new THREE.CanvasTexture(canvas);
+    textures[slot].anisotropy = renderer.capabilities.getMaxAnisotropy(); // sharp on sides seen almost edge-on too
     wear(slot, null);
   }
   // Without a picture that part of the body is bare. In clothes, see-through pixels
-  // are left as they are: the avatar shows them black, like BrickPlanet's.
+  // are left as they are: the avatar shows their own colour, like BrickPlanet's.
   function wear(slot, picture) {
     const { image } = textures[slot];
     const ctx = image.getContext('2d');
@@ -241,11 +242,13 @@ export function createBody(mount, { onFrame }) {
     return Math.max(0.3, (h - top - bottom) / h);
   }
 
+  // The boxes round the parts on show, where they belong.
+  const boxes = () => Object.entries(current()?.meshes ?? {}).filter(([part]) => shown(part))
+    .map(([, mesh]) => mesh.geometry.boundingBox.clone().translate(goalOf(mesh)));
+
   function frame(name) {
     const box = new THREE.Box3();
-    for (const [part, mesh] of Object.entries(current()?.meshes ?? {})) {
-      if (shown(part)) box.union(mesh.geometry.boundingBox.clone().translate(goalOf(mesh)));
-    }
+    for (const one of boxes()) box.union(one);
     if (box.isEmpty()) return;
     const ball = box.getBoundingSphere(new THREE.Sphere());
     const half = Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
@@ -319,6 +322,45 @@ export function createBody(mount, { onFrame }) {
     renderer.render(scene, camera);
   }).observe(mount);
 
+  // Draws the avatar from one of VIEWS on a canvas, and leaves the page's own view as it is.
+  // parts: a list of names, or null for all.
+  function picture(name, ctx, x, y, w, h, { parts = null, apart = false } = {}) {
+    const before = [{ ...view }, glide, Object.values(current()?.meshes ?? {}).map((mesh) => [mesh, mesh.position.clone()])];
+    Object.assign(view, { parts, apart, lines: null });
+    glide = null;
+    settle();
+    ease(Infinity);
+    const corners = boxes().flatMap(({ min, max }) => [min.x, max.x].flatMap((a) => [min.y, max.y].flatMap((b) => [min.z, max.z].map((c) => new THREE.Vector3(a, b, c)))));
+    if (corners.length) {
+      const eye = new THREE.PerspectiveCamera(30, w / h, 0.05, 200);
+      const middle = new THREE.Box3().setFromPoints(corners).getCenter(new THREE.Vector3());
+      eye.position.set(...VIEWS[name]).normalize();
+      eye.lookAt(0, 0, 0);
+      // As close as it can be with every corner in the picture.
+      const up = Math.tan(THREE.MathUtils.degToRad(15)) * 0.96;
+      const turned = eye.quaternion.clone().invert();
+      const far = Math.max(...corners.map((c) => {
+        const p = c.sub(middle).applyQuaternion(turned);
+        return p.z + Math.max(Math.abs(p.x) / (up * eye.aspect), Math.abs(p.y) / up);
+      }));
+      eye.position.multiplyScalar(far).add(middle);
+      const size = renderer.getSize(new THREE.Vector2());
+      const ratio = renderer.getPixelRatio();
+      renderer.setPixelRatio(1);
+      renderer.setSize(w, h, false);
+      renderer.render(scene, eye);
+      ctx.drawImage(renderer.domElement, x, y);
+      renderer.setPixelRatio(ratio);
+      renderer.setSize(size.x, size.y);
+    }
+    Object.assign(view, before[0]);
+    glide = before[1];
+    for (const [mesh, at] of before[2]) mesh.position.copy(at);
+    settle();
+    ease(0);
+    renderer.render(scene, camera);
+  }
+
   let last = 0;
   renderer.setAnimationLoop((time) => {
     onFrame();
@@ -352,6 +394,7 @@ export function createBody(mount, { onFrame }) {
     controls,
     wear,
     pick,
+    picture,
     loadPose,
     frame,
     // The triangles of a part as it is posed now: { uv: corners on the template, normals: the way it faces there }.

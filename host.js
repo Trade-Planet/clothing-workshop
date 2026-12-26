@@ -59,7 +59,15 @@ function download(picture, file) {
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
 
-// Resolves to { file, stamp }. last: the stamp of the file with this name that may be replaced.
+const bytes = async (blob) => new Uint8Array(await blob.arrayBuffer());
+async function same(one, other) {
+  if (one.size !== other.size) return false;
+  const [a, b] = await Promise.all([bytes(one), bytes(other)]);
+  return a.every((byte, i) => byte === b[i]);
+}
+
+// Resolves to { file, stamp }. last: its stamp from the last save, if the design was saved under this
+// name. Nothing that is there gets replaced: after a change the picture gets the next number.
 export async function save(kind, name, picture, last) {
   try {
     (await createImageBitmap(picture)).close();
@@ -69,13 +77,16 @@ export async function save(kind, name, picture, last) {
   const ending = kind === 'picture' ? name.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase() ?? '.png' : '.png';
   const clean = name.replace(/\.(png|jpe?g|webp|gif|bmp|avif)$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/^[. ]+|[. ]+$/g, '').slice(0, 100) || 'Picture';
   let file = `${clean}${ending}`;
-  for (let n = 2; ; n++) { // nothing that is already there gets replaced
-    const there = await store('readonly', (box) => box.get([kind, file]));
-    if (!there || (last && n === 2 && there.stamp === last)) break;
-    file = `${clean} (${n})${ending}`;
+  const get = () => store('readonly', (box) => box.get([kind, file]));
+  const own = last ? await get() : null;
+  let stamp = own?.stamp;
+  if (!own || stamp !== last || !await same(own.picture, picture)) {
+    const plain = last ? clean.replace(/ \(\d+\)$/, '') : clean;
+    file = `${plain}${ending}`;
+    for (let n = 2; await get(); n++) file = `${plain} (${n})${ending}`;
+    stamp = `${Date.now()}-${picture.size}`;
+    await store('readwrite', (box) => box.put({ picture: new Blob([picture], { type: picture.type }), stamp }, [kind, file]));
   }
-  const stamp = `${Date.now()}-${picture.size}`;
-  await store('readwrite', (box) => box.put({ picture: new Blob([picture], { type: picture.type }), stamp }, [kind, file]));
   if (kind !== 'picture') download(picture, file);
   changed();
   return { file, stamp };

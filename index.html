@@ -13,27 +13,28 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1b1f23">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=65075012">
+<link rel="stylesheet" href="./style.css?v=a9cc2ee2">
 <script type="importmap">{
  "imports": {
   "three": "./lib/three.module.js?v=8003e39d",
-  "./body.js": "./body.js?v=a676d1ee",
-  "./design.js": "./design.js?v=79186fa6",
-  "./flat.js": "./flat.js?v=f0d9e24f",
+  "./body.js": "./body.js?v=79281065",
+  "./design.js": "./design.js?v=82373f24",
+  "./flat.js": "./flat.js?v=7bba082a",
   "./guide.js": "./guide.js?v=2f1b09db",
   "./layout.js": "./layout.js?v=fb7cd906",
   "./light.js": "./light.js?v=653448ff",
   "./net.js": "./net.js?v=23bd8bb5",
-  "./notes.js": "./notes.js?v=b82fb2d6",
+  "./notes.js": "./notes.js?v=13f97985",
   "./picker.js": "./picker.js?v=1960ba35",
+  "./shading.js": "./shading.js?v=5f988020",
   "./lib/three.module.js": "./lib/three.module.js?v=8003e39d",
   "./lib/OBJLoader.js": "./lib/OBJLoader.js?v=f5907fce",
   "./lib/OrbitControls.js": "./lib/OrbitControls.js?v=fffff246",
-  "./host.js": "./host.js?v=4a88e070"
+  "./host.js": "./host.js?v=e3698603"
  }
 }</script>
 <script defer src="./needs.js?v=115b8d12"></script>
-<script type="module" src="./app.js?v=8619ce0d"></script>
+<script type="module" src="./app.js?v=db6fcb21"></script>
 </head>
 <body>
 <header id="bar">
@@ -95,7 +96,7 @@
     <div class="field"><span id="l-pattern">Pattern</span>
       <div class="tools" data-set="pattern" role="group" aria-labelledby="l-pattern">
         <button value="solid">Solid</button><button value="stripes">Stripes</button><button value="bars">Bars</button><button value="checks">Checks</button>
-        <button value="dots">Dots</button><button value="fade">Fade</button><button value="bare" title="Take the paint off. BrickPlanet shows this black.">No paint</button>
+        <button value="dots">Dots</button><button value="fade">Fade</button><button value="bare" title="Take the paint off, so the bare body shows.">No paint</button>
       </div></div>
     <label class="field" id="pattern-size-field">Pattern size <input id="pattern-size" type="range" min="4" max="60"></label>
   </section>
@@ -110,6 +111,12 @@
   </section>
 
   <section id="sticker" aria-label="Selected picture or text" hidden></section>
+
+  <section aria-label="Shading">
+    <h2>Shading</h2>
+    <div class="tiles" id="shades"></div>
+    <p class="hint">Goes over your paint, on a layer of its own.</p>
+  </section>
 
   <section id="add" aria-label="Pictures and text">
     <div class="head"><h2>Pictures and text</h2><button id="open-pictures">Open folder</button></div>
@@ -189,7 +196,7 @@
 
   <details id="help-saving"><summary>How saving works</summary>
     <p><b>Autosave</b> keeps the shirt and the pants you are working on in this browser, with their layers. You can close the page and carry on later. It says “Autosaved” at the top when it is done.</p>
-    <p><b>Save</b> downloads one flat picture, the one to upload to BrickPlanet. It also keeps the design in this browser, under Open or start new.</p>
+    <p><b>Save</b> downloads one flat picture, the one to upload to BrickPlanet. It also keeps the design in this browser, under Open or start new. Saving again after a change makes a new file, such as “My shirt (2)”, so your earlier ones stay.</p>
     <p><b>Open or start new</b> opens a design you saved. Its layers come back too, in the browser you made it in.</p>
     <h3>So you don’t lose your work</h3>
     <ul>
@@ -228,7 +235,7 @@
   <details><summary>Colours</summary>
     <p>Click a colour to mix your own, or type or paste a hex code such as #2A74C7.</p>
     <p>BrickPlanet’s light is strong, so colours look brighter on the avatar than the paint you pick. <b>On the avatar</b> shows how yours will look. Turn off <b>Avatar colours</b> to see the plain paint on the template.</p>
-    <p><b>Parts with no paint turn black on BrickPlanet</b>, so fill everything you want to have a colour.</p>
+    <p><b>Parts with no paint are bare</b>: the white body shows there, also through see-through paint. Leave the hands without paint if you want no gloves.</p>
   </details>
 
   <details><summary>Layers and history</summary>
@@ -239,6 +246,11 @@
       <li>The last button is for its name and opacity.</li>
       <li><b>History</b> lists your last 50 steps. Click one to go back to it.</li>
     </ul>
+  </details>
+
+  <details><summary>Shading</summary>
+    <p>Click a style to put ready-made folds over your colours. Click another one to change it.</p>
+    <p>It gets a layer of its own, and you keep painting below it. To make it softer, pick that layer and lower its opacity. To take it off, delete the layer.</p>
   </details>
 
   <details><summary>Pictures and text</summary>
@@ -273,7 +285,7 @@
     <dl>
       <dt>I can’t paint</dt><dd>Check that the layer you picked is not hidden, and that Fill or Brush is on.</dd>
       <dt>My paint doesn’t show</dt><dd>A layer above may cover it. Hide that one to check.</dd>
-      <dt>A part is black</dt><dd>It has no paint. Fill it with a colour.</dd>
+      <dt>A part is white</dt><dd>It has no paint, so the body shows. Fill it with a colour.</dd>
       <dt>My work is gone</dt><dd>It is kept in one browser. A private window, another browser, or clearing your browser data starts empty. Pictures you downloaded are still on your computer.</dd>
       <dt>It is slow or jerky</dt><dd>Turn on hardware acceleration in your browser’s settings.</dd>
     </dl>

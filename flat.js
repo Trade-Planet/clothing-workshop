@@ -105,13 +105,13 @@ export function createFlat(canvas, skin) {
   return {
     shape,
     // Puts a design on the pieces, over the guide's colours if guide is on. Without
-    // it, parts with no paint are black as on the avatar, or skin if there is no paint at all.
+    // it, parts with no paint are bare, as on the avatar.
     // lit: whether to show it in the light the avatar is in. The guide stays as it is.
     wear(design, guide, lit) {
       for (const [sheet, { uniforms }] of Object.entries(garments[design.kind].materials)) {
         const { paint, under } = uniforms;
         const ctx = under.value.image.getContext('2d');
-        ctx.fillStyle = guide || design.isEmpty() ? skin : '#000';
+        ctx.fillStyle = guide || design.isEmpty() ? skin : '#fff';
         ctx.fillRect(0, 0, SIZE, SIZE);
         if (guide) drawGuide(ctx, KINDS[design.kind]);
         const top = paint.value.image.getContext('2d');

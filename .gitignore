@@ -1,0 +1,25 @@
+# What is listed here stays on your own computer and does not go to GitHub.
+
+# MCP plugin
+/mcp*/
+.mcp.json
+.claude/
+node_modules/
+
+# Keys and passwords
+.env
+.env.*
+*.key
+*.pem
+
+# Anything else of your own: put it in a folder called private
+/private/
+*.pdn
+*.psd
+
+# Clutter
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.bak

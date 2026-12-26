@@ -52,7 +52,7 @@ input[type="range"] { width: 100%; accent-color: var(--blue); }
 #tools .seg button { padding: 5px 4px; }
 .tools { display: flex; flex-wrap: wrap; gap: 4px; }
 .tools button { flex: 1 0 auto; padding: 5px 8px; }
-#hint { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
+#hint, .hint { margin: 8px 0 0; color: var(--muted); font-size: 13px; }
 .inks { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; gap: 5px; }
 .inks div { display: grid; gap: 4px; }
 .ink { display: flex; align-items: center; gap: 7px; padding: 5px 6px; background: var(--soft); font-size: 13px; }
@@ -84,6 +84,8 @@ input[type="range"] { width: 100%; accent-color: var(--blue); }
 #add-text { width: 100%; }
 .bring { width: 100%; margin-top: 8px; border-style: dashed; color: var(--muted); white-space: normal; }
 .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(68px, 1fr)); gap: 6px; }
+#shades { margin-top: 8px; grid-template-columns: 1fr 1fr; max-height: 34vh; overflow-y: auto; }
+#shades img { aspect-ratio: 5 / 3; object-fit: cover; }
 #pictures { margin-top: 8px; max-height: 30vh; overflow-y: auto; }
 .tiles button { padding: 4px; min-width: 0; font-size: 12px; }
 .tiles img, .tiles .blank { display: block; width: 100%; aspect-ratio: 1; object-fit: contain; border-radius: 4px; background: #c8c8c8; margin-bottom: 3px; pointer-events: none; }

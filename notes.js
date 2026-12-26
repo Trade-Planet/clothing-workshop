@@ -4,6 +4,18 @@
 //   fixed: ['Text no longer disappears when you turn it (#12).'],
 export const NOTES = [
   {
+    version: '1.3',
+    date: '26 December 2026',
+    added: [
+      'Shading: fifteen ready-made styles to put over your colours, from soft folds to crystal. Click one to try it, and another one to change it. It gets a layer of its own, so you can make it softer or take it off.',
+    ],
+    better: [
+      'Parts with no paint now show the bare white body instead of black. Leave the hands without paint if you want no gloves.',
+      'Saving again after a change makes a new file, such as “My shirt (2)”, so your earlier ones stay.',
+      'The avatar looks sharper from the side.',
+    ],
+  },
+  {
     version: '1.2',
     date: '26 December 2026',
     added: [
