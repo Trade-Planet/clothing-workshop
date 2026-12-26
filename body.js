@@ -1,4 +1,4 @@
-// The avatar in 3D: wears the designs live, shows all of its parts or only some,
+// The avatars in 3D: the one in use wears the designs live, shows all of its parts or only some,
 // together or pulled apart, and says which template pixel is under the pointer.
 
 import * as THREE from 'three';
@@ -141,8 +141,8 @@ export function createBody(mount, { onFrame }) {
   controls.mouseButtons = { LEFT: THREE.MOUSE.ROTATE, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.ROTATE };
 
   let dirty = true;
-  const view = { pose: 'normal', parts: null, apart: false, lines: null };
-  const poses = {}; // pose -> { stamp, group, meshes: { Torso: mesh, ... } }
+  const view = { who: null, pose: 'normal', parts: null, apart: false, lines: null };
+  const avatars = {}; // who -> pose -> { stamp, group, meshes: { Torso: mesh, ... } }
 
   // ---- textures: one canvas per garment --------------------------------------
 
@@ -170,7 +170,8 @@ export function createBody(mount, { onFrame }) {
 
   // ---- avatar ----------------------------------------------------------------
 
-  async function loadPose(pose, url, stamp) {
+  async function loadPose(who, pose, url, stamp) {
+    const poses = avatars[who] ??= {};
     if (poses[pose]?.stamp === stamp) return;
     const res = await fetch(url);
     if (!res.ok) throw new Error('its file could not be read');
@@ -215,11 +216,11 @@ export function createBody(mount, { onFrame }) {
 
   const goalOf = (mesh) => (view.apart ? mesh.userData.apart : new THREE.Vector3());
   const shown = (part) => !view.parts || view.parts.includes(part);
-  const current = () => poses[view.pose] ?? Object.values(poses)[0];
+  const current = () => avatars[view.who]?.[view.pose] ?? Object.values(avatars[view.who] ?? {})[0];
 
   // Shows the right pose and parts. Parts slide to their places in the frame loop.
   function settle() {
-    for (const pose of Object.values(poses)) {
+    for (const pose of Object.values(avatars).flatMap((poses) => Object.values(poses))) {
       pose.group.visible = pose === current();
       for (const [part, mesh] of Object.entries(pose.meshes)) mesh.userData.shown = shown(part);
       for (const lines of pose.lines) lines.visible = lines.parent.userData.slot === view.lines;
@@ -365,6 +366,11 @@ export function createBody(mount, { onFrame }) {
           normals: corners.map((c) => [normal.getX(c), normal.getY(c), normal.getZ(c)]),
         };
       });
+    },
+    // Which avatar to show, one of those that loadPose() has got.
+    use(who) {
+      view.who = who;
+      settle();
     },
     // Shows where the body bends on the parts that wear a garment, or null for none.
     showLines(slot) {

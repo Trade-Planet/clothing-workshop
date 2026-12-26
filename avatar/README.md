@@ -1,5 +1,5 @@
-# The avatar is BrickPlanet's
+# The avatars are BrickPlanet's
 
-`normal/MaleAvatar.obj` and `accessory/MaleAccessoryAvatar.obj` belong to [BrickPlanet](https://www.brickplanet.com). They are here so that the workshop can show your clothes on the avatar. The [license](../LICENSE) of this project does not cover them.
+The `.obj` files in these folders, the male and the female avatar, belong to [BrickPlanet](https://www.brickplanet.com). They are here so that the workshop can show your clothes on them. The [license](../LICENSE) of this project does not cover them.
 
 `normal/Face.png` is our own drawing.

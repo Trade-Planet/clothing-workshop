@@ -4,6 +4,13 @@
 //   fixed: ['Text no longer disappears when you turn it (#12).'],
 export const NOTES = [
   {
+    version: '1.2',
+    date: '26 December 2026',
+    added: [
+      'Female avatar: Male and Female, below the avatar, switch between the two. The template changes along, so a circle you put on her is round on her.',
+    ],
+  },
+  {
     version: '1.1',
     date: '26 December 2026',
     added: [

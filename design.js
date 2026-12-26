@@ -4,10 +4,11 @@
 // `flat` is `art` with the few pixels that parts share tidied up for the flat view.
 //
 // Everything is worked out on the avatar's surface, pixel by pixel, so that it keeps its
-// shape there and goes on round the corners. See net.js.
+// shape there and goes on round the corners. See net.js. The two avatars wear the same
+// picture, so changing from one to the other never changes a design.
 
 import { KINDS, SIZE } from './layout.js';
-import { SCALE, around, facing, sideOf, spotOn, spread, zonesNear } from './net.js';
+import { SCALE, around, asOn, bodyNow, carry, facing, sideOf, spotOn, spread, zonesNear } from './net.js';
 
 export function makeCanvas(w, h, forReading = false) {
   const canvas = document.createElement('canvas');
@@ -116,12 +117,13 @@ const PATTERNS = {
 const fades = new Map();
 function fadeOf(kind, zone) {
   const group = zone.group === 'Pelvis' ? 'Left leg' : zone.group;
-  if (!fades.has(group)) {
+  const key = `${bodyNow()} ${group}`;
+  if (!fades.has(key)) {
     const heights = KINDS[kind].zones.filter((z) => z.group === group && !z.on.cap)
       .flatMap((z) => z.patches.flatMap((p) => [...p.at].filter((_, i) => i % 3 === 1)));
-    fades.set(group, [heights.reduce((a, b) => Math.max(a, b)), heights.reduce((a, b) => Math.min(a, b))]);
+    fades.set(key, [heights.reduce((a, b) => Math.max(a, b)), heights.reduce((a, b) => Math.min(a, b))]);
   }
-  return fades.get(group);
+  return fades.get(key);
 }
 
 // ---- pictures and text ---------------------------------------------------------------
@@ -148,7 +150,8 @@ const prints = new WeakMap(); // image -> the last few prints made of it, see pr
 const foldsOf = (kind, s) => (s.loose ? around(kind, sideOf(kind, s.on)) : new Map([[sideOf(kind, s.on), around(kind, sideOf(kind, s.on)).get(sideOf(kind, s.on))]]));
 
 // A layer. stickers are its pictures and text:
-// { id, type, image, on: the id of its side, x, y: its middle on the flat view, scale, turn, flip, loose, ... }
+// { id, type, image, body: the avatar it was placed on, on: the id of its side, x, y: its middle on
+// that one's flat view, scale, turn, flip, loose, ... }
 // where loose ones go on round the corners. shared says that undo steps have the same paint,
 // so it must be copied before painting. version is a new number whenever a layer that is not
 // being worked on may look different.
@@ -372,13 +375,23 @@ export class Design {
   get sticker() { return this.stickers.find((s) => s.id === this.selected) ?? null; }
 
   add(sticker) {
-    const s = { id: crypto.randomUUID(), turn: 0, flip: false, loose: true, ...sticker };
+    const s = { id: crypto.randomUUID(), body: bodyNow(), turn: 0, flip: false, loose: true, ...sticker };
     this.stickers.push(s);
     this.selected = s.id;
     this.layer.visible = true;
     this.changed = true;
     return s;
   }
+
+  // A sticker with its place on the flat view of the avatar in use.
+  here(s) {
+    if (s.body === bodyNow()) return s;
+    const { x, y, grow } = carry(this.kind, s, s.body, bodyNow());
+    return { ...s, body: bodyNow(), x, y, scale: s.scale * grow };
+  }
+
+  // The same, for good. Call it before moving, resizing or turning one.
+  settle(s) { return Object.assign(s, this.here(s)); }
 
   remove(sticker) {
     this.stickers = this.stickers.filter((s) => s !== sticker);
@@ -389,7 +402,7 @@ export class Design {
   // Covers the whole side the sticker is on, such as with a fabric picture.
   cover(sticker) {
     const { left, right, top, bottom } = sideOf(this.kind, sticker.on).bounds;
-    Object.assign(sticker, { x: (left + right) / 2, y: (top + bottom) / 2, turn: 0, loose: false });
+    Object.assign(sticker, { body: bodyNow(), x: (left + right) / 2, y: (top + bottom) / 2, turn: 0, loose: false });
     sticker.scale = Math.max((right - left) / sticker.image.width, (bottom - top) / sticker.image.height);
     this.changed = true;
   }
@@ -407,10 +420,10 @@ export class Design {
   // What a sticker colours, as [where in the pixels, red, green, blue, alpha]. Worked out
   // again only when it has moved or changed, so painting below it stays quick.
   printOf(s) {
-    const key = [s.on, s.x, s.y, s.scale, s.turn, s.flip, s.loose].join();
+    const key = [s.body, s.on, s.x, s.y, s.scale, s.turn, s.flip, s.loose].join();
     const kept = prints.get(s.image)?.get(key);
     if (kept) return kept;
-    const print = this.press(s);
+    const print = asOn(s.body, () => this.press(s));
     prints.set(s.image, new Map([...[...prints.get(s.image) ?? []].slice(-3), [key, print]]));
     return print;
   }
@@ -486,7 +499,8 @@ export class Design {
       const [lx, ly] = Design.local(s, x, y);
       return Math.abs(lx) <= (s.image.width * s.scale) / 2 && Math.abs(ly) <= (s.image.height * s.scale) / 2;
     };
-    const isHit = (s) => {
+    const isHit = (sticker) => {
+      const s = this.here(sticker);
       if (spot.onFlat && hits(s, spot.x, spot.y)) return true; // inside its frame
       return !spot.off && (foldsOf(this.kind, s).get(spot.side) ?? []).some(({ map }) => hits(s, ...map(spot.x, spot.y)));
     };
@@ -612,11 +626,11 @@ export async function pack({ layers, active }) {
   };
 }
 
-// Stickers used to be placed on the template itself.
+// Stickers used to be on the male avatar only, and before that on the template itself.
 function onFlat(kind, s) {
-  if (s.on) return s;
-  const spot = spotOn(kind, s.pelvis ? 'Pelvis' : null, s.x, s.y);
-  return { ...s, on: spot.side.id, x: spot.x, y: spot.y, scale: s.scale / spot.stretch };
+  if (s.on) return { body: 'male', ...s };
+  const spot = asOn('male', () => spotOn(kind, s.pelvis ? 'Pelvis' : null, s.x, s.y));
+  return { ...s, body: 'male', on: spot.side.id, x: spot.x, y: spot.y, scale: s.scale / spot.stretch };
 }
 
 // Turns what pack() made into what replace() takes. Before there were layers, a design was a single one.

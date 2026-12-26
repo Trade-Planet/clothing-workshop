@@ -20,6 +20,6 @@ damage that comes from using it.
 These rules are for what Trade-Planet made: the code, the template drawing and
 the smiley face. They do not cover:
 
-- the avatar, which belongs to BrickPlanet: the .obj files in the avatar folder
+- the avatars, which belong to BrickPlanet: the .obj files in the avatar folder
 - BrickPlanet's name
 - three.js, which is in the lib folder under its own license, see lib/LICENSE

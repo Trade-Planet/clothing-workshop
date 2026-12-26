@@ -17,23 +17,23 @@
 <script type="importmap">{
  "imports": {
   "three": "./lib/three.module.js?v=8003e39d",
-  "./body.js": "./body.js?v=54e42e48",
-  "./design.js": "./design.js?v=ab81aaa7",
-  "./flat.js": "./flat.js?v=34baef2d",
-  "./guide.js": "./guide.js?v=031bfdbc",
+  "./body.js": "./body.js?v=a676d1ee",
+  "./design.js": "./design.js?v=79186fa6",
+  "./flat.js": "./flat.js?v=f0d9e24f",
+  "./guide.js": "./guide.js?v=2f1b09db",
   "./layout.js": "./layout.js?v=fb7cd906",
   "./light.js": "./light.js?v=653448ff",
-  "./net.js": "./net.js?v=006baa49",
-  "./notes.js": "./notes.js?v=3d005677",
+  "./net.js": "./net.js?v=23bd8bb5",
+  "./notes.js": "./notes.js?v=b82fb2d6",
   "./picker.js": "./picker.js?v=1960ba35",
   "./lib/three.module.js": "./lib/three.module.js?v=8003e39d",
   "./lib/OBJLoader.js": "./lib/OBJLoader.js?v=f5907fce",
   "./lib/OrbitControls.js": "./lib/OrbitControls.js?v=fffff246",
-  "./host.js": "./host.js?v=bfcc9a56"
+  "./host.js": "./host.js?v=4a88e070"
  }
 }</script>
 <script defer src="./needs.js?v=115b8d12"></script>
-<script type="module" src="./app.js?v=c4f52cc2"></script>
+<script type="module" src="./app.js?v=8619ce0d"></script>
 </head>
 <body>
 <header id="bar">
@@ -164,6 +164,7 @@
 <section id="body" aria-label="Avatar">
   <div class="float top" id="parts" data-set="parts" role="group" aria-label="Parts to show"></div>
   <div class="float bottom">
+    <span class="set" data-set="avatar" role="group" aria-label="Avatar"><button value="male">Male</button><button value="female">Female</button></span>
     <span class="set" data-set="apart" role="group" aria-label="Body"><button value="">Together</button><button value="1">Apart</button></span>
     <span class="set" data-set="pose" role="group" aria-label="Pose"><button value="normal">Arms down</button><button value="accessory">Arm out</button></span>
     <span class="set" id="views" role="group" aria-label="Camera">
@@ -218,6 +219,7 @@
     <ul>
       <li><b>Avatar:</b> drag beside it, or with the right mouse button, to turn it. Scroll to zoom.</li>
       <li><b>Template:</b> scroll to zoom, and drag with the right mouse button to move it. <b>Fit</b> puts it back.</li>
+      <li><b>Male</b> and <b>Female</b> switch the avatar. The template changes along, to fit the body you see. BrickPlanet puts the same picture on both, and the female avatar is narrower, so a circle made on one is a bit oval on the other. Look at your design on each.</li>
       <li>The buttons above them show one part at a time, such as an arm.</li>
       <li><b>Apart</b> takes the body apart, so you can reach every side.</li>
     </ul>
@@ -280,7 +282,7 @@
 
   <details><summary>Your data and about</summary>
     <p>Your designs stay in this browser and on your computer. There is no account, no cookies and no tracking. The site is on GitHub Pages, and GitHub logs visitors’ IP addresses to keep it safe.</p>
-    <p>Made by <b>Trade-Planet</b>, not by BrickPlanet. It is free and not for sale. The avatar belongs to BrickPlanet. The template is our own drawing. The 3D view uses three.js.</p>
+    <p>Made by <b>Trade-Planet</b>, not by BrickPlanet. It is free and not for sale. The avatars belong to BrickPlanet. The template is our own drawing. The 3D view uses three.js.</p>
     <button id="help-welcome">Show the welcome screen</button>
   </details>
 </aside>

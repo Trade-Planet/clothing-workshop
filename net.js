@@ -1,10 +1,11 @@
 // Where every pixel of the templates is on the avatar, and on the flat view.
 //
 // The flat view shows the avatar unfolded: every side in its real shape and size,
-// measured in Blender (make-net.py, which writes net.json). So a round dot there is a
-// round dot on the avatar, although the template's own squares are stretched to fit.
+// measured in Blender (make-net.py, which writes the files in NETS). So a round dot there
+// is a round dot on the avatar, although the template's own squares are stretched to fit.
 //
-// Adds to what layout.js has:
+// There are two avatars, who wear the same picture on bodies of a different shape. One of
+// them is in use at a time, see useBody. For that one this adds to what layout.js has:
 //   side.faces   its triangles { uv, at, flat, normal }: corners on the template, the avatar and the flat view
 //   side.bounds  its box on the flat view, { left, top, right, bottom }
 //   zone.patches the template pixels each triangle colours, see patchesOf
@@ -20,10 +21,14 @@
 
 import { BEND, KINDS, SIZE, trace } from './layout.js';
 
-const response = await fetch('net.json', { cache: 'no-cache' });
-if (!response.ok) throw new Error('net.json is missing');
-const data = await response.json();
-export const SCALE = data.scale; // flat view pixels for one avatar unit
+const NETS = { male: 'net.json', female: 'net-female.json' };
+const nets = Object.fromEntries(await Promise.all(Object.entries(NETS).map(async ([who, file]) => {
+  const response = await fetch(file, { cache: 'no-cache' });
+  if (!response.ok) throw new Error(`${file} is missing`);
+  return [who, await response.json()];
+})));
+export const BODIES = Object.keys(NETS);
+export const SCALE = nets.male.scale; // flat view pixels for one avatar unit
 
 const chunk = (list, n) => Array.from({ length: list.length / n }, (_, i) => list.slice(i * n, i * n + n));
 export const mix = (points, [a, b, c]) => points[0].map((_, i) => points[0][i] * a + points[1][i] * b + points[2][i] * c);
@@ -65,20 +70,74 @@ function nearest(triangle, x, y) {
   return best;
 }
 
+// ---- bodies --------------------------------------------------------------------
+
+let body = null; // the one in use
+const measured = new Map(); // body -> [[a kind, side or zone, what it has for that body], ...]
+export const bodyNow = () => body;
+
+export function useBody(who) {
+  if (who === body) return;
+  body = who;
+  if (!measured.has(who)) measured.set(who, measure(nets[who]));
+  for (const [thing, own] of measured.get(who)) Object.assign(thing, own);
+}
+
+// Runs something with another body in use, then goes back.
+export function asOn(who, run) {
+  const before = body;
+  useBody(who);
+  try {
+    return run();
+  } finally {
+    useBody(before);
+  }
+}
+
+function measure(data) {
+  layTriangles(data);
+  findPixels();
+  drawOutlines();
+  setMeasures();
+  const pick = (thing, ...names) => [thing, Object.fromEntries(names.map((name) => [name, thing[name]]))];
+  return Object.values(KINDS).flatMap((kind) => [
+    pick(kind, 'net', 'hides', 'height'),
+    ...kind.sides.map((side) => pick(side, 'faces', 'bounds', 'across', 'down', 'cap')),
+    ...kind.zones.map((zone) => pick(zone, 'patches', 'tiles', 'edge', 'bends', 'bounds')),
+  ]);
+}
+
+// Where a place on the flat view of one body is on that of another. Both have the same
+// triangles, in the same order. grow: how much bigger that side is there.
+export function carry(kind, { on, x, y }, from, to) {
+  const [own, other] = [from, to].map((who) => asOn(who, () => sideOf(kind, on).faces));
+  let best = null;
+  own.forEach(({ flat }, i) => {
+    const near = nearest(flat, x, y);
+    if (!best || near.off < best.off) best = { ...near, i };
+  });
+  const space = (faces) => faces.reduce((sum, { flat }) => sum + Math.abs(area(flat)), 0);
+  const grow = Math.sqrt(space(other) / space(own));
+  const [[ax, ay], [bx, by]] = [own, other].map((faces) => mix(faces[best.i].flat, best.w));
+  return { x: bx + (x - ax) * grow, y: by + (y - ay) * grow, grow };
+}
+
 // ---- the triangles -----------------------------------------------------------
 
-for (const [name, kind] of Object.entries(KINDS)) {
-  const { size, labels, parts } = data[name];
-  kind.net = { size, labels };
-  for (const side of kind.sides) {
-    side.faces = parts[side.part].filter(([on]) => on === side.side).map(([, ...n]) => {
-      const at = chunk(n.slice(6, 15), 3);
-      const normal = cross(minus(at[1], at[0]), minus(at[2], at[0]));
-      const long = Math.hypot(...normal);
-      return { uv: chunk(n.slice(0, 6), 2), at, flat: n.length > 15 ? chunk(n.slice(15), 2) : null, normal: normal.map((c) => c / long), space: long / 2 };
-    }).filter((face) => face.space > 1e-9 && Math.abs(area(face.uv)) > 1e-6);
-    const points = side.faces.flatMap((f) => f.flat ?? []);
-    if (points.length) side.bounds = boxOf(points);
+function layTriangles(data) {
+  for (const [name, kind] of Object.entries(KINDS)) {
+    const { size, labels, parts } = data[name];
+    kind.net = { size, labels };
+    for (const side of kind.sides) {
+      side.faces = parts[side.part].filter(([on]) => on === side.side).map(([, ...n]) => {
+        const at = chunk(n.slice(6, 15), 3);
+        const normal = cross(minus(at[1], at[0]), minus(at[2], at[0]));
+        const long = Math.hypot(...normal);
+        return { uv: chunk(n.slice(0, 6), 2), at, flat: n.length > 15 ? chunk(n.slice(15), 2) : null, normal: normal.map((c) => c / long), space: long / 2 };
+      }).filter((face) => face.space > 1e-9 && Math.abs(area(face.uv)) > 1e-6);
+      const points = side.faces.flatMap((f) => f.flat ?? []);
+      side.bounds = points.length ? boxOf(points) : null;
+    }
   }
 }
 export const sideOf = (kind, id) => KINDS[kind].sides.find((s) => s.id === id);
@@ -174,18 +233,21 @@ function across(side, from, to, x, y) {
   return mix(best.face[to], best.w);
 }
 
-for (const [name, { covers = [] }] of Object.entries(KINDS)) {
-  KINDS[name].hides = covers.flatMap(({ on, shape, shift }) => {
-    const side = sideOf(name, on);
-    const { left, top, width, inside } = maskOf([shape]);
-    return Array.from({ length: inside.length / 4 }, (_, k) => {
-      if (!inside[k * 4 + 3]) return null;
-      const [px, py] = [left + (k % width), top + Math.floor(k / width)];
-      const [x, y] = across(side, 'uv', 'flat', px + 0.5, py + 0.5);
-      const [u, v] = across(side, 'flat', 'uv', x + shift, y);
-      return [py * SIZE + px, Math.floor(v) * SIZE + Math.floor(u)];
-    }).filter(Boolean);
-  });
+function findPixels() {
+  for (const [name, { covers = [], zones }] of Object.entries(KINDS)) {
+    for (const zone of zones) zone.patches = patchesOf(zone);
+    KINDS[name].hides = covers.flatMap(({ on, shape, shift }) => {
+      const side = sideOf(name, on);
+      const { left, top, width, inside } = maskOf([shape]);
+      return Array.from({ length: inside.length / 4 }, (_, k) => {
+        if (!inside[k * 4 + 3]) return null;
+        const [px, py] = [left + (k % width), top + Math.floor(k / width)];
+        const [x, y] = across(side, 'uv', 'flat', px + 0.5, py + 0.5);
+        const [u, v] = across(side, 'flat', 'uv', x + shift, y);
+        return [py * SIZE + px, Math.floor(v) * SIZE + Math.floor(u)];
+      }).filter(Boolean);
+    });
+  }
 }
 
 // ---- outlines ------------------------------------------------------------------
@@ -208,11 +270,11 @@ function slice({ uv, flat }, from, until) {
 
 const same = (p, q) => Math.hypot(p[0] - q[0], p[1] - q[1]) < 0.7;
 const FLAT = Math.cos((BEND * Math.PI) / 180);
-for (const kind of Object.values(KINDS)) {
-  for (const side of kind.sides) {
+function drawOutlines() {
+  for (const side of Object.values(KINDS).flatMap((kind) => kind.sides)) {
     let from = 0;
     for (const zone of side.zones) {
-      Object.assign(zone, { patches: patchesOf(zone), tiles: [], edge: new Path2D(), bends: new Path2D() });
+      Object.assign(zone, { tiles: [], edge: new Path2D(), bends: new Path2D() });
       const line = (path, a, b) => { path.moveTo(...a); path.lineTo(...b); };
       const single = []; // edges that only one triangle has
       const until = zone.until ?? SIZE;
@@ -233,7 +295,7 @@ for (const kind of Object.values(KINDS)) {
         });
       }
       for (const { p, q } of single) line(zone.edge, p, q);
-      if (zone.tiles.length) zone.bounds = boxOf(zone.tiles.flatMap((tile) => tile.flat));
+      zone.bounds = zone.tiles.length ? boxOf(zone.tiles.flatMap((tile) => tile.flat)) : null;
       from = until;
     }
   }
@@ -340,25 +402,25 @@ function beside(from, to) {
   return { map: (x, y) => [x + b[0] - a[0], y + b[1] - a[1]], turn: [1, 0] };
 }
 
-const folds = new Map();
+const folds = new Map(); // by a side's triangles, as every body has its own
 function neighbours(kind, side) {
-  if (!folds.has(side)) {
+  if (!folds.has(side.faces)) {
     const { sides, touching = [] } = KINDS[kind];
-    folds.set(side, sides.flatMap((other) => {
+    folds.set(side.faces, sides.flatMap((other) => {
       if (other === side || !other.bounds || !side.bounds) return [];
       const joined = other.part === side.part ? hinge(other, side)
         : touching.some((pair) => pair.includes(side.part) && pair.includes(other.part)) ? beside(other, side) : null;
       return joined ? [{ other, ...joined }] : [];
     }));
   }
-  return folds.get(side);
+  return folds.get(side.faces);
 }
 
 // Every side that something on `side` can reach round the corners, with the folds that
 // lead there: Map of side -> folds. The far side of a limb can be reached both ways.
 const routes = new Map();
 export function around(kind, side) {
-  if (!routes.has(side)) {
+  if (!routes.has(side.faces)) {
     const near = neighbours(kind, side);
     const found = new Map([[side, [{ map: (x, y) => [x, y], turn: [1, 0] }]]]);
     for (const { other, map, turn } of near) found.set(other, [{ map, turn }]);
@@ -369,9 +431,9 @@ export function around(kind, side) {
         far.set(next.other, [...far.get(next.other) ?? [], { map: (x, y) => first.map(...next.map(x, y)), turn: turned(next.turn, first.turn) }]);
       }
     }
-    routes.set(side, new Map([...found, ...far]));
+    routes.set(side.faces, new Map([...found, ...far]));
   }
-  return routes.get(side);
+  return routes.get(side.faces);
 }
 
 // ---- measuring patterns ------------------------------------------------------------
@@ -381,16 +443,18 @@ export function around(kind, side) {
 // side.cap:    whether it is one of those. On the other sides the height itself is exact.
 // kind.height: the avatar's height at the top of the garment.
 
-for (const [name, kind] of Object.entries(KINDS)) {
-  kind.height = Math.max(...kind.sides.flatMap((s) => (s.side === 'top' ? [] : s.faces.flatMap((f) => f.at.map((p) => p[1])))));
-  for (const side of kind.sides) {
-    if (!side.bounds) continue;
-    const front = sideOf(name, `${side.part} front`);
-    side.cap = ['top', 'bottom', 'underneath'].includes(side.side);
-    const { left, right } = (side.cap ? front : side).bounds;
-    side.across = (left + right) / 2;
-    const seam = new Set(front.faces.flatMap((f) => f.at.map(nameOf)));
-    side.down = mean(side.faces.flatMap((f) => f.at.flatMap((p, i) => (!side.cap || seam.has(nameOf(p)) ? [(kind.height - p[1]) * SCALE - f.flat[i][1]] : []))));
+function setMeasures() {
+  for (const [name, kind] of Object.entries(KINDS)) {
+    kind.height = Math.max(...kind.sides.flatMap((s) => (s.side === 'top' ? [] : s.faces.flatMap((f) => f.at.map((p) => p[1])))));
+    for (const side of kind.sides) {
+      if (!side.bounds) continue;
+      const front = sideOf(name, `${side.part} front`);
+      side.cap = ['top', 'bottom', 'underneath'].includes(side.side);
+      const { left, right } = (side.cap ? front : side).bounds;
+      side.across = (left + right) / 2;
+      const seam = new Set(front.faces.flatMap((f) => f.at.map(nameOf)));
+      side.down = mean(side.faces.flatMap((f) => f.at.flatMap((p, i) => (!side.cap || seam.has(nameOf(p)) ? [(kind.height - p[1]) * SCALE - f.flat[i][1]] : []))));
+    }
   }
 }
 export const facing = (a, b) => dot(a, b);

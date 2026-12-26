@@ -7,6 +7,7 @@ Make shirts and pants for [BrickPlanet](https://www.brickplanet.com) in your bro
 ![A shirt laid flat, and the same shirt on the avatar](share.png)
 
 - Paint on a flat template that has the avatar's real shape, or right on the avatar
+- Switch between the male and the female avatar
 - Fill, brush, patterns, pictures and text
 - Layers, and a history of your last 50 steps
 - Colours look the way BrickPlanet's light shows them
@@ -26,7 +27,7 @@ Made by Trade-Planet, not by BrickPlanet. It is free to use, and what you make w
 
 Copyright © 2026 Trade-Planet. All rights reserved. You may use the workshop for free. You may not publish or sell copies of it, or say that you made it. The [license](LICENSE) has the exact rules.
 
-The avatar belongs to BrickPlanet. The 3D view uses [three.js](https://threejs.org), which has [its own license](lib/LICENSE).
+The avatars belong to BrickPlanet. The 3D view uses [three.js](https://threejs.org), which has [its own license](lib/LICENSE).
 
 ## Running it on your own computer
 

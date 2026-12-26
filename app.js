@@ -2,7 +2,7 @@
 // them to the avatar.
 
 import { KINDS, SIZE } from './layout.js';
-import { SCALE, around, boxOf, sideOf, spotAt, spotOn, zonesNear } from './net.js';
+import { BODIES, SCALE, around, boxOf, sideOf, spotAt, spotOn, useBody, zonesNear } from './net.js';
 import { Design, dropLayers, drawText, keep, keepLayers, layersOf, makeCanvas, pack, recall } from './design.js';
 import { SKIN, createBody } from './body.js';
 import { createFlat } from './flat.js';
@@ -24,12 +24,14 @@ const clamp = (n, low, high) => Math.min(high, Math.max(low, n));
 
 const STORE = 'brickplanet-clothing-workshop';
 const settings = {
-  kind: 'shirt', tool: 'fill', colour: '#2a74c7', second: '#ffffff', recent: [],
+  kind: 'shirt', avatar: 'male', tool: 'fill', colour: '#2a74c7', second: '#ffffff', recent: [],
   target: 'side', pattern: 'solid', patternSize: 20, brush: 16, oneSide: false, mirror: false,
   guide: true, bends: false, lit: true, autosave: true, history: true, welcomed: false, news: null, warned: 0, parts: 'all', apart: '', pose: 'normal',
   ...JSON.parse(localStorage.getItem(STORE) ?? '{}'),
 };
 const saveSettings = () => localStorage.setItem(STORE, JSON.stringify(settings));
+if (!BODIES.includes(settings.avatar)) [settings.avatar] = BODIES;
+useBody(settings.avatar);
 
 const designs = { shirt: new Design('shirt'), pants: new Design('pants') };
 const design = () => designs[settings.kind];
@@ -198,10 +200,10 @@ function handles(s) {
   return { corners: [at(-w, -h), at(w, -h), at(w, h), at(-w, h)], top: at(0, -h), turn: at(0, -h - 26 / view.scale) };
 }
 
-// The selected sticker, if its handles are there to be used.
+// The selected sticker as it lies here, if its handles are there to be used.
 function held() {
   const s = design().sticker;
-  return s && settings.tool === 'move' && flatZones().some((z) => z.on.id === s.on) ? s : null;
+  return s && settings.tool === 'move' && flatZones().some((z) => z.on.id === s.on) ? design().here(s) : null;
 }
 
 const CLOSE = 5; // this far beside a side still counts as on it, as there are gaps between them
@@ -354,7 +356,8 @@ function press(spot, solid) {
     flatDirty = true;
     if (!s) return false;
     // Held where it was taken, on whichever side the mouse goes.
-    drag = { type: 'move', s, from: onSideOf(s, spot), x: s.x, y: s.y, fresh: true };
+    const { x, y } = d.here(s);
+    drag = { type: 'move', s, from: onSideOf(s, spot), x, y, fresh: true };
   }
   return true;
 }
@@ -381,7 +384,7 @@ function dragTo(e, spotUnder, step) {
   const spot = spotUnder(e);
   if (!spot) return;
   const d = design();
-  if (drag.fresh) { d.remember(`${{ move: 'Move', size: 'Resize', turn: 'Turn' }[drag.type]} ${noun(drag.s)}`); drag.fresh = false; drag.s = d.sticker; }
+  if (drag.fresh) { d.remember(`${{ move: 'Move', size: 'Resize', turn: 'Turn' }[drag.type]} ${noun(drag.s)}`); drag.fresh = false; drag.s = d.settle(d.sticker); }
   const { s } = drag;
   if (drag.type === 'move') {
     s.x = drag.x + spot.x - drag.from.x;
@@ -537,7 +540,7 @@ function drawSticker() {
   panel.hidden = !s || settings.tool !== 'move';
   if (panel.hidden) { stickerDrawn = null; return; }
 
-  const sizeOf = () => (s.type === 'text' ? 160 : s.image.width) * s.scale;
+  const sizeOf = () => (s.type === 'text' ? 160 : s.image.width) * design().here(s).scale;
   const degrees = () => Math.round(((s.turn * 180) / Math.PI + 540) % 360 - 180);
   if (stickerDrawn === s.id) { // only the numbers moved: leave what is being typed alone
     if (document.activeElement !== $('#s-size')) $('#s-size').value = Math.sqrt(sizeOf());
@@ -550,7 +553,7 @@ function drawSticker() {
     textContent: text, title,
     onclick: () => { design().remember(text === 'Remove' ? `Remove ${noun(s)}` : text); run(design().sticker); redraw(); },
   });
-  const range = (did, id, min, max, value, apply) => undoable(`${did} ${noun(s)}`, el('input', { id, type: 'range', min, max, step: 'any', value }), apply);
+  const range = (did, id, min, max, value, apply) => undoable(`${did} ${noun(s)}`, el('input', { id, type: 'range', min, max, step: 'any', value }), (t, i) => apply(design().settle(t), i));
   const parts = [el('div', { className: 'head' }, el('h2', { textContent: s.type === 'text' ? 'Text' : 'Picture' }))];
 
   if (s.type === 'text') {
@@ -573,10 +576,11 @@ function drawSticker() {
       act('Copy to other side', (t) => {
         const side = sideOf(settings.kind, t.on);
         const { mirror } = side;
-        const copy = { ...t, id: crypto.randomUUID(), on: mirror.id };
+        const from = design().here(t);
+        const copy = { ...from, id: crypto.randomUUID(), on: mirror.id };
         if (mirror === side) { copy.x += 20; copy.y += 20; } else {
-          copy.x = mirror.bounds.right - (t.x - side.bounds.left);
-          copy.y = t.y + mirror.bounds.top - side.bounds.top;
+          copy.x = mirror.bounds.right - (from.x - side.bounds.left);
+          copy.y = from.y + mirror.bounds.top - side.bounds.top;
         }
         design().add(copy);
         if (flatZones().some((z) => z.on === mirror)) return;
@@ -913,6 +917,7 @@ function set(name, value) {
     if (s && partial() && !flatZones().some((z) => z.on.id === s.on)) design().selected = null; // it is out of sight
   }
   saveSettings();
+  if (name === 'avatar') refresh(); // which gets it, and then puts it on
   if (['kind', 'parts', 'apart', 'pose'].includes(name)) showBody();
   redraw();
   if (name === 'kind' || (name === 'parts' && (wasPartial || partial()))) fit();
@@ -978,7 +983,7 @@ window.addEventListener('keydown', (e) => {
       nudged = { step: d.past.at(-1), id: s.id };
       drawButtons();
     }
-    const now = d.sticker;
+    const now = d.settle(d.sticker);
     now.x += nudge[0] * (e.shiftKey ? 10 : 1);
     now.y += nudge[1] * (e.shiftKey ? 10 : 1);
     if (held()) now.on = spotAt(flatZones(), now.x, now.y).side.id;
@@ -1088,6 +1093,20 @@ async function loadImage(url) {
   return image;
 }
 
+// Goes on with another avatar, once its files are here. The designs stay as they are.
+function changeBody(who) {
+  release();
+  useBody(who);
+  setPointer(null);
+  for (const d of Object.values(designs)) if (!d.changed) d.compose(); // a few pixels look different on the flat view
+  body.use(who);
+  pieces.shape();
+  showLines();
+  stickerDrawn = null;
+  drawSticker();
+  if (!view.touched) fit();
+}
+
 let avatarStamp = '';
 let picturesDrawn = '';
 let shownOnce = false;
@@ -1108,17 +1127,20 @@ async function refreshOnce() {
     }));
   }
 
-  if (JSON.stringify(next.avatar) !== avatarStamp) {
-    const entries = Object.entries(next.avatar);
-    const url = (name) => {
-      for (const [, e] of entries) if (e.files[name]) return `${e.base}${encodeURIComponent(name)}?v=${e.files[name]}`;
-      return null;
-    };
-    await Promise.all(entries.map(([pose, e]) => body.loadPose(pose, `${e.base}${encodeURIComponent(e.file)}?v=${e.files[e.file]}`, e.files[e.file])));
-    body.wear('face', url('Face.png') ? await loadImage(url('Face.png')).catch(() => null) : null);
+  const who = settings.avatar;
+  const stamp = JSON.stringify([who, next.avatars]);
+  if (stamp !== avatarStamp) {
+    const poses = Object.entries(next.avatars[who] ?? {});
+    const url = (e, name = e.file) => `${e.base}${encodeURIComponent(name)}?v=${e.files[name]}`;
+    const faces = [who, ...BODIES].flatMap((name) => Object.values(next.avatars[name] ?? {})).filter((e) => e.files['Face.png']); // they share one, unless they have their own
+    const [face] = await Promise.all([
+      faces.length ? loadImage(url(faces[0], 'Face.png')).catch(() => null) : null,
+      ...poses.map(([pose, e]) => body.loadPose(who, pose, url(e), e.files[e.file]))]);
+    body.wear('face', face);
+    changeBody(who);
     pieces.face(body.trianglesOf);
-    if (!entries.length) toast('No avatar found. Check the avatar paths in config.json.', 8000);
-    avatarStamp = JSON.stringify(next.avatar);
+    if (!poses.length) toast('This avatar was not found. Check the avatar paths in config.json.', 8000);
+    avatarStamp = stamp;
     piecesDirty = flatDirty = true;
   }
   if (!shownOnce) {

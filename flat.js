@@ -40,12 +40,11 @@ export function createFlat(canvas, skin) {
   camera.position.z = 1;
 
   // The pelvis and the legs share a few pixels, so the pelvis has a picture of its own.
+  const SHEETS = { flat: (z) => !z.on.hidden && z.on.part !== 'Pelvis', art: (z) => !z.on.hidden && z.on.part === 'Pelvis' };
   const garments = Object.fromEntries(Object.entries(KINDS).map(([name, kind]) => {
-    const scene = new THREE.Scene();
-    const sheets = {};
-    for (const [sheet, wants] of [['flat', (s) => s.part !== 'Pelvis'], ['art', (s) => s.part === 'Pelvis']]) {
-      const zones = kind.zones.filter((z) => !z.on.hidden && wants(z.on));
-      if (!zones.length) continue;
+    const materials = {};
+    for (const [sheet, wants] of Object.entries(SHEETS)) {
+      if (!kind.zones.some(wants)) continue;
       const [paint, under] = [0, 1].map(() => {
         const picture = document.createElement('canvas');
         picture.width = picture.height = SIZE;
@@ -54,26 +53,37 @@ export function createFlat(canvas, skin) {
         map.premultiplyAlpha = true;
         return map;
       });
-      const material = new THREE.ShaderMaterial({
+      materials[sheet] = new THREE.ShaderMaterial({
         ...LOOK, side: THREE.DoubleSide,
         uniforms: { paint: { value: paint }, under: { value: under }, lit: { value: false }, underLit: { value: false } },
       });
-      for (const piece of new Set(zones.map((z) => z.piece))) {
-        const tiles = zones.filter((z) => z.piece === piece).flatMap((z) => z.tiles);
-        const geometry = new THREE.BufferGeometry();
-        geometry.setAttribute('position', new THREE.Float32BufferAttribute(tiles.flatMap((t) => t.flat.flatMap(([x, y]) => [x, y, 0])), 3));
-        geometry.setAttribute('uv', new THREE.Float32BufferAttribute(tiles.flatMap((t) => t.uv.flatMap(([u, v]) => [u / SIZE, 1 - v / SIZE])), 2));
-        geometry.setAttribute('normal', new THREE.Float32BufferAttribute(tiles.flatMap((t) => [...t.face.normal, ...t.face.normal, ...t.face.normal]), 3));
-        const mesh = new THREE.Mesh(geometry, material);
-        mesh.userData = { tiles, part: zones.find((z) => z.piece === piece).on.part };
-        mesh.name = piece;
-        mesh.frustumCulled = false;
-        scene.add(mesh);
-      }
-      sheets[sheet] = material.uniforms;
     }
-    return [name, { scene, sheets }];
+    return [name, { scene: new THREE.Scene(), materials }];
   }));
+
+  // Lays the pieces out in the shape of the body in use.
+  function shape() {
+    for (const [name, { scene, materials }] of Object.entries(garments)) {
+      for (const mesh of scene.children) mesh.geometry.dispose();
+      scene.clear();
+      for (const [sheet, material] of Object.entries(materials)) {
+        const zones = KINDS[name].zones.filter(SHEETS[sheet]);
+        for (const piece of new Set(zones.map((z) => z.piece))) {
+          const tiles = zones.filter((z) => z.piece === piece).flatMap((z) => z.tiles);
+          const geometry = new THREE.BufferGeometry();
+          geometry.setAttribute('position', new THREE.Float32BufferAttribute(tiles.flatMap((t) => t.flat.flatMap(([x, y]) => [x, y, 0])), 3));
+          geometry.setAttribute('uv', new THREE.Float32BufferAttribute(tiles.flatMap((t) => t.uv.flatMap(([u, v]) => [u / SIZE, 1 - v / SIZE])), 2));
+          geometry.setAttribute('normal', new THREE.Float32BufferAttribute(tiles.flatMap((t) => [...t.face.normal, ...t.face.normal, ...t.face.normal]), 3));
+          const mesh = new THREE.Mesh(geometry, material);
+          mesh.userData = { tiles, part: zones.find((z) => z.piece === piece).on.part };
+          mesh.name = piece;
+          mesh.frustumCulled = false;
+          scene.add(mesh);
+        }
+      }
+    }
+  }
+  shape();
 
   // Every zone in its guide colour, and the words that say which side is the front.
   function drawGuide(ctx, { zones, words = [] }) {
@@ -93,11 +103,12 @@ export function createFlat(canvas, skin) {
   }
 
   return {
+    shape,
     // Puts a design on the pieces, over the guide's colours if guide is on. Without
     // it, parts with no paint are black as on the avatar, or skin if there is no paint at all.
     // lit: whether to show it in the light the avatar is in. The guide stays as it is.
     wear(design, guide, lit) {
-      for (const [sheet, uniforms] of Object.entries(garments[design.kind].sheets)) {
+      for (const [sheet, { uniforms }] of Object.entries(garments[design.kind].materials)) {
         const { paint, under } = uniforms;
         const ctx = under.value.image.getContext('2d');
         ctx.fillStyle = guide || design.isEmpty() ? skin : '#000';

@@ -12,7 +12,7 @@ const STEPS = [
   ['#tools section', 'Pick a tool', 'Fill colours a whole side in one click. Brush paints freely, and Eraser takes paint off.'],
   ['#colours', 'Pick a colour', 'Use a swatch, or click the big colour to mix your own or type a hex code.'],
   ['#flat', 'Paint on the template', 'This is your design laid flat. Try it now: click one of the pieces. Scroll to zoom in.'],
-  ['#body', 'See it on the avatar', 'Your design shows up here right away, and you can paint on the avatar too. Drag beside it to turn it around.'],
+  ['#body', 'See it on the avatar', 'Your design shows up here right away, and you can paint on the avatar too. Drag beside it to turn it around. Male and Female switch the avatar, and both wear the same picture.'],
   ['#add', 'Add pictures and text', 'Put your own logo or some words on it. With the Move tool you can drag, resize and turn them.'],
   ['#layers', 'Work in layers', 'A new layer is see-through, so you can try things on top without ruining what is below.'],
   ['#history', 'Go back in time', 'Every step is listed here. Click one to go back to it. Ctrl+Z works too.'],

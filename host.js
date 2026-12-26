@@ -4,11 +4,11 @@
 
 export const FOLDERS = false;
 
-const AVATAR = {
-  normal: ['MaleAvatar.obj', 'Face.png'],
-  accessory: ['MaleAccessoryAvatar.obj'],
+const AVATARS = {
+  male: { normal: ['MaleAvatar.obj', 'Face.png'], accessory: ['MaleAccessoryAvatar.obj'] },
+  female: { normal: ['FemaleAvatar.obj'], accessory: ['FemaleAccessoryAvatar.obj'] },
 };
-const VERSION = 'fdd95030'; // of those, filled in by build.mjs
+const VERSION = '3d069d34'; // of those, filled in by build.mjs
 const NAMES = { shirt: 'Your shirts', pants: 'Your pants', picture: 'Pictures' };
 
 const db = new Promise((resolve, reject) => {
@@ -36,7 +36,7 @@ function urlOf(id, { picture, stamp }) {
   return urls.get(id).url;
 }
 
-// { avatar: pose -> its files, shelves: 'shirt', 'pants' and 'picture' -> { name, pictures } }
+// { avatars: 'male' or 'female' -> pose -> its files, shelves: 'shirt', 'pants' and 'picture' -> { name, pictures } }
 export async function manifest() {
   const shelves = Object.fromEntries(Object.entries(NAMES).map(([kind, name]) => [kind, { name, pictures: [] }]));
   const [keys, files] = await Promise.all([store('readonly', (box) => box.getAllKeys()), store('readonly', (box) => box.getAll())]);
@@ -44,9 +44,9 @@ export async function manifest() {
     const id = `${kind}/${file}`;
     shelves[kind]?.pictures.push({ id, file, files: { [file]: files[i].stamp }, url: urlOf(id, files[i]) });
   });
-  const avatar = Object.fromEntries(Object.entries(AVATAR).map(([pose, files]) => (
-    [pose, { base: `avatar/${pose}/`, file: files[0], files: Object.fromEntries(files.map((file) => [file, VERSION])) }])));
-  return { avatar, shelves };
+  const avatars = Object.fromEntries(Object.entries(AVATARS).map(([who, poses]) => [who, Object.fromEntries(Object.entries(poses).map(([pose, files]) => (
+    [pose, { base: `avatar/${pose}/`, file: files[0], files: Object.fromEntries(files.map((file) => [file, VERSION])) }])))]));
+  return { avatars, shelves };
 }
 export const pictureUrl = (p) => p.url;
 
