@@ -1,0 +1,308 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BrickPlanet Clothing Workshop</title>
+<meta name="description" content="Make shirts and pants for BrickPlanet in your browser, and see them on the avatar as you go. Free, no account needed.">
+<meta property="og:type" content="website">
+<meta property="og:title" content="BrickPlanet Clothing Workshop">
+<meta property="og:description" content="Make shirts and pants for BrickPlanet in your browser, and see them on the avatar as you go. Free, no account needed.">
+<meta property="og:url" content="https://trade-planet.github.io/clothing-workshop/">
+<meta property="og:image" content="https://trade-planet.github.io/clothing-workshop/share.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#1b1f23">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="./style.css?v=19f6b4f4">
+<script type="importmap">{
+ "imports": {
+  "three": "./lib/three.module.js?v=8003e39d",
+  "./body.js": "./body.js?v=54e42e48",
+  "./design.js": "./design.js?v=ab81aaa7",
+  "./flat.js": "./flat.js?v=34baef2d",
+  "./guide.js": "./guide.js?v=4a85b70e",
+  "./layout.js": "./layout.js?v=fb7cd906",
+  "./light.js": "./light.js?v=653448ff",
+  "./net.js": "./net.js?v=006baa49",
+  "./picker.js": "./picker.js?v=1960ba35",
+  "./lib/three.module.js": "./lib/three.module.js?v=8003e39d",
+  "./lib/OBJLoader.js": "./lib/OBJLoader.js?v=f5907fce",
+  "./lib/OrbitControls.js": "./lib/OrbitControls.js?v=fffff246",
+  "./host.js": "./host.js?v=bfcc9a56"
+ }
+}</script>
+<script defer src="./needs.js?v=115b8d12"></script>
+<script type="module" src="./app.js?v=0d3df730"></script>
+</head>
+<body>
+<header id="bar">
+  <h1>BrickPlanet Clothing Workshop</h1>
+  <div class="seg" data-set="kind" role="group" aria-label="What to make">
+    <button value="shirt">Shirt</button><button value="pants">Pants</button>
+  </div>
+  <button id="undo" title="Ctrl+Z">Undo</button>
+  <button id="redo" title="Ctrl+Y">Redo</button>
+  <span class="space"></span>
+  <button id="open">Open or start new</button>
+  <div id="saving">
+  <span id="kept"></span>
+  <label class="check" title="On: your work is kept in this browser as you go, so closing the page loses nothing. Off: only Save keeps it. Save also makes the picture for BrickPlanet."><input id="autosave" type="checkbox"> Autosave</label>
+  <input id="name" type="text" maxlength="80" aria-label="Name">
+  <button id="save" class="main">Save</button>
+  </div>
+  <button id="help-open" title="?" aria-controls="help" aria-expanded="false">Help</button>
+  <span id="live" data-state="wait" role="status">Connecting</span>
+</header>
+
+<div id="side">
+<aside id="tools">
+  <section aria-label="Tools">
+    <div class="tools" data-set="tool" role="group" aria-label="Tool">
+      <button value="fill" title="F">Fill</button><button value="brush" title="B">Brush</button><button value="eraser" title="E">Eraser</button>
+      <button value="picker" title="I">Pick colour</button><button value="move" title="V">Move</button>
+    </div>
+    <p id="hint"></p>
+  </section>
+
+  <section aria-label="Colour" id="colours">
+    <div class="inks">
+      <div><span id="l-colour">Colour</span>
+        <button id="colour" value="colour" class="ink" aria-describedby="l-colour" aria-haspopup="dialog"><i></i><span></span></button></div>
+      <button id="swap" title="Swap the two colours" aria-label="Swap the two colours"><svg viewBox="0 0 16 16"><path d="M3 5.5h10M10.5 3L13 5.5 10.5 8M13 10.5H3M5.5 8L3 10.5 5.5 13"/></svg></button>
+      <div><span id="l-second">Second</span>
+        <button id="second" value="second" class="ink" aria-describedby="l-second" aria-haspopup="dialog"><i></i><span></span></button></div>
+    </div>
+    <div id="mixer" role="dialog" aria-label="Colour picker" hidden>
+      <div class="square" role="slider" tabindex="0" aria-label="Strength and brightness"><i></i></div>
+      <input class="hue" type="range" min="0" max="360" step="any" aria-label="Hue">
+      <label>Hex <input class="code" type="text" spellcheck="false" autocomplete="off"></label>
+    </div>
+    <div id="swatches"></div>
+    <div id="seen" title="BrickPlanet's light is strong, so colours look brighter on the avatar than the paint you pick">On the avatar
+      <span><i id="seen-front"></i>Front</span><span><i id="seen-top"></i>Top</span><span><i id="seen-back"></i>Back</span></div>
+  </section>
+
+  <section id="fill-options" aria-label="Fill">
+    <div class="field"><span id="l-target">Fill</span>
+      <div class="seg" data-set="target" role="group" aria-labelledby="l-target">
+        <button value="side">One side</button><button value="part">Whole part</button><button value="all" id="target-all"></button>
+      </div></div>
+    <div class="field"><span id="l-pattern">Pattern</span>
+      <div class="tools" data-set="pattern" role="group" aria-labelledby="l-pattern">
+        <button value="solid">Solid</button><button value="stripes">Stripes</button><button value="bars">Bars</button><button value="checks">Checks</button>
+        <button value="dots">Dots</button><button value="fade">Fade</button><button value="bare" title="Take the paint off. BrickPlanet shows this black.">No paint</button>
+      </div></div>
+    <label class="field" id="pattern-size-field">Pattern size <input id="pattern-size" type="range" min="4" max="60"></label>
+  </section>
+
+  <section id="brush-options" aria-label="Brush">
+    <label class="field">Brush size <input id="brush-size" type="range" min="1" max="120"></label>
+    <label class="check"><input id="one-side" type="checkbox"> Stay inside one side</label>
+  </section>
+
+  <section id="mirror-options" aria-label="Mirror">
+    <label class="check"><input id="mirror" type="checkbox"> Do the same on the other side</label>
+  </section>
+
+  <section id="sticker" aria-label="Selected picture or text" hidden></section>
+
+  <section id="add" aria-label="Pictures and text">
+    <div class="head"><h2>Pictures and text</h2><button id="open-pictures">Open folder</button></div>
+    <button id="add-text">Add text</button>
+    <div class="tiles" id="pictures"></div>
+    <button id="add-picture" class="bring">Upload pictures, or drop them on the design</button>
+    <input id="picture-file" type="file" accept=".png,.jpg,.jpeg,.webp" multiple hidden>
+  </section>
+</aside>
+
+<div id="panels">
+<section id="layers" aria-label="Layers">
+  <h2>Layers</h2>
+  <div id="layer-list"></div>
+  <div id="layer-options" hidden>
+    <label class="field">Name <input id="layer-name" type="text" maxlength="60"></label>
+    <label class="field"><span>Opacity <output id="layer-percent"></output></span> <input id="layer-opacity" type="range" min="0" max="100"></label>
+  </div>
+  <div id="layer-buttons" role="group" aria-label="Change layers">
+    <button id="layer-add" title="Add a new layer"><svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg></button>
+    <button id="layer-delete" title="Delete this layer"><svg viewBox="0 0 16 16"><path d="M3 4.5h10M6.5 4.5v-2h3v2M4.5 4.5l.6 9h5.8l.6-9M7 7v4M9 7v4"/></svg></button>
+    <button id="layer-copy" title="Duplicate this layer"><svg viewBox="0 0 16 16"><path d="M5.5 5.5h8v8h-8zM10.5 5.5v-3h-8v8h3"/></svg></button>
+    <button id="layer-merge" title="Merge this layer into the one below it"><svg viewBox="0 0 16 16"><path d="M2.5 2.5h11M2.5 13.5h11M8 2.5v8M5 7.5l3 3 3-3"/></svg></button>
+    <button id="layer-up" title="Move this layer up"><svg viewBox="0 0 16 16"><path d="M8 13V3M4 7l4-4 4 4"/></svg></button>
+    <button id="layer-down" title="Move this layer down"><svg viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></svg></button>
+    <button id="layer-more" title="Name and opacity" aria-expanded="false" aria-controls="layer-options"><svg viewBox="0 0 16 16"><path d="M2 5h6M12 5h2M2 11h2M8 11h6"/><circle cx="10" cy="5" r="2"/><circle cx="6" cy="11" r="2"/></svg></button>
+  </div>
+</section>
+
+<section id="history" aria-label="History">
+  <h2><button id="history-toggle" aria-controls="history-list"><svg viewBox="0 0 16 16"><path d="M6 4l4 4-4 4"/></svg>History</button></h2>
+  <div id="history-list"></div>
+</section>
+</div>
+</div>
+
+<main id="flat" aria-label="Flat template">
+  <canvas id="pieces"></canvas>
+  <canvas id="marks"></canvas>
+  <div class="stack">
+    <div class="float" id="flat-parts" data-set="parts" role="group" aria-label="Part to show on the template"></div>
+    <span id="where"></span>
+  </div>
+  <div class="float bottom">
+    <button id="fit">Fit</button>
+    <button id="guide">Template guide</button>
+    <button id="lit" title="Show colours the way BrickPlanet's light makes them look on the avatar. Off shows the plain paint, as it is saved.">Avatar colours</button>
+    <button id="bends" title="Show where the avatar's body bends">Body lines</button>
+  </div>
+</main>
+
+<section id="body" aria-label="Avatar">
+  <div class="float top" id="parts" data-set="parts" role="group" aria-label="Parts to show"></div>
+  <div class="float bottom">
+    <span class="set" data-set="apart" role="group" aria-label="Body"><button value="">Together</button><button value="1">Apart</button></span>
+    <span class="set" data-set="pose" role="group" aria-label="Pose"><button value="normal">Arms down</button><button value="accessory">Arm out</button></span>
+    <span class="set" id="views" role="group" aria-label="Camera">
+      <button value="front">Front</button><button value="back">Back</button><button value="left">Left</button><button value="right">Right</button><button value="top">Top</button><button value="bottom">Under</button>
+    </span>
+  </div>
+</section>
+
+<aside id="help" aria-label="Help" hidden>
+  <div class="head"><h2>Help</h2><button id="help-close">Close</button></div>
+  <button id="help-tour" class="main">Show me around</button>
+
+  <details open><summary>Getting started</summary>
+    <ol>
+      <li>Pick <b>Shirt</b> or <b>Pants</b> at the top.</li>
+      <li>Pick a colour, then click a piece of the template or the avatar.</li>
+      <li>Add layers, pictures and text until you like it.</li>
+      <li>Give it a name and press <b>Save</b>.</li>
+      <li>Upload the saved picture to BrickPlanet.</li>
+    </ol>
+  </details>
+
+  <details><summary>Tools</summary>
+    <dl>
+      <dt>Fill <kbd>F</kbd></dt><dd>Colours one side, a whole part, or everything. It also does stripes, bars, checks, dots and fades, which use the second colour.</dd>
+      <dt>Brush <kbd>B</kbd></dt><dd>Paints freely, also round the corners. Tick “Stay inside one side” to stop at the edges.</dd>
+      <dt>Eraser <kbd>E</kbd></dt><dd>Takes paint off the layer you picked.</dd>
+      <dt>Pick colour <kbd>I</kbd></dt><dd>Takes a colour from your design.</dd>
+      <dt>Move <kbd>V</kbd></dt><dd>Drags, resizes and turns pictures and text.</dd>
+    </dl>
+    <p>“Do the same on the other side” paints both arms or legs at once.</p>
+  </details>
+
+  <details><summary>Looking around</summary>
+    <ul>
+      <li><b>Avatar:</b> drag beside it, or with the right mouse button, to turn it. Scroll to zoom.</li>
+      <li><b>Template:</b> scroll to zoom, and drag with the right mouse button to move it. <b>Fit</b> puts it back.</li>
+      <li>The buttons above them show one part at a time, such as an arm.</li>
+      <li><b>Apart</b> takes the body apart, so you can reach every side.</li>
+    </ul>
+  </details>
+
+  <details><summary>Colours</summary>
+    <p>Click a colour to mix your own, or type or paste a hex code such as #2A74C7.</p>
+    <p>BrickPlanet’s light is strong, so colours look brighter on the avatar than the paint you pick. <b>On the avatar</b> shows how yours will look. Turn off <b>Avatar colours</b> to see the plain paint on the template.</p>
+    <p><b>Parts with no paint turn black on BrickPlanet</b>, so fill everything you want to have a colour.</p>
+  </details>
+
+  <details><summary>Layers and history</summary>
+    <ul>
+      <li>You paint on the layer you picked. New layers are see-through.</li>
+      <li>The box beside a layer hides it. Hidden layers are not in the saved picture.</li>
+      <li>Drag a layer to move it up or down.</li>
+      <li>The last button is for its name and opacity.</li>
+      <li><b>History</b> lists your last 50 steps. Click one to go back to it.</li>
+    </ul>
+  </details>
+
+  <details><summary>Pictures and text</summary>
+    <p>Upload a picture, or drop it right on the design. PNG pictures can have see-through parts. The × takes a picture off the list.</p>
+    <p>With the <b>Move</b> tool, drag it into place. Its corners resize it and the top dot turns it.</p>
+    <p><b>Make it paint</b> merges it into its layer, so you can paint over it.</p>
+  </details>
+
+  <details><summary>Saving and uploading</summary>
+    <p><b>Save</b> downloads one flat picture. That is the one to upload to BrickPlanet.</p>
+    <ul>
+      <li><a href="https://www.brickplanet.com/shop/new/6">Upload a shirt to BrickPlanet</a></li>
+      <li><a href="https://www.brickplanet.com/shop/new/7">Upload pants to BrickPlanet</a></li>
+    </ul>
+    <p>You have to be logged in to BrickPlanet to see those pages. Choose your saved picture there, and BrickPlanet shows it on an avatar before you create the item.</p>
+    <p><b>Autosave</b> keeps your work in this browser as you go, with its layers, so you can close the page and carry on later.</p>
+    <p><b>Open or start new</b> opens an earlier design. Its layers come back too, in the browser you made it in.</p>
+  </details>
+
+  <details><summary>Keyboard</summary>
+    <dl class="keys">
+      <dt><kbd>F</kbd> <kbd>B</kbd> <kbd>E</kbd> <kbd>I</kbd> <kbd>V</kbd></dt><dd>Tools</dd>
+      <dt><kbd>[</kbd> <kbd>]</kbd></dt><dd>Brush size</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>Z</kbd></dt><dd>Undo</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>Y</kbd></dt><dd>Redo</dd>
+      <dt><kbd>Ctrl</kbd> <kbd>S</kbd></dt><dd>Save</dd>
+      <dt>Arrow keys</dt><dd>Move a picture or text, faster with Shift</dd>
+      <dt><kbd>Delete</kbd></dt><dd>Remove it</dd>
+      <dt><kbd>?</kbd></dt><dd>Help</dd>
+    </dl>
+  </details>
+
+  <details><summary>Something is wrong</summary>
+    <dl>
+      <dt>I can’t paint</dt><dd>Check that the layer you picked is not hidden, and that Fill or Brush is on.</dd>
+      <dt>My paint doesn’t show</dt><dd>A layer above may cover it. Hide that one to check.</dd>
+      <dt>A part is black</dt><dd>It has no paint. Fill it with a colour.</dd>
+      <dt>My work is gone</dt><dd>It is kept in one browser. A private window, another browser, or clearing your browser data starts empty. Pictures you downloaded are still on your computer.</dd>
+      <dt>It is slow or jerky</dt><dd>Turn on hardware acceleration in your browser’s settings.</dd>
+    </dl>
+  </details>
+
+  <details><summary>Your data and about</summary>
+    <p>Your designs stay in this browser and on your computer. There is no account, no cookies and no tracking. The site is on GitHub Pages, and GitHub logs visitors’ IP addresses to keep it safe.</p>
+    <p>Made by <b>Trade-Planet</b>, not by BrickPlanet. It is free and not for sale. The avatar belongs to BrickPlanet. The template is our own drawing. The 3D view uses three.js.</p>
+    <button id="help-welcome">Show the welcome screen</button>
+  </details>
+</aside>
+
+<div id="spot" hidden></div>
+<div id="tour" role="dialog" aria-labelledby="tour-title" aria-describedby="tour-text" hidden>
+  <h2 id="tour-title"></h2>
+  <p id="tour-text"></p>
+  <div><span id="tour-count"></span><button id="tour-end">Skip</button><button id="tour-back">Back</button><button id="tour-next" class="main">Next</button></div>
+</div>
+
+<dialog id="welcome" aria-labelledby="welcome-title">
+  <img src="welcome.png" alt="A shirt laid flat, and the same shirt on the avatar" width="560" height="250">
+  <h2 id="welcome-title">Welcome to BrickPlanet Clothing Workshop</h2>
+  <p>Make your own shirts and pants. Paint on the flat template, and see it on the avatar as you go. When you like it, save the picture and upload it to BrickPlanet as a <a href="https://www.brickplanet.com/shop/new/6">shirt</a> or <a href="https://www.brickplanet.com/shop/new/7">pants</a>.</p>
+  <div class="row"><button id="welcome-tour" class="main">Show me around</button><button id="welcome-start">Start making</button></div>
+  <p class="note">Autosave keeps your work in this browser only, so clearing your browser data deletes it. Pictures you downloaded stay. No account, no cookies, no tracking.<br>Made by Trade-Planet, not by BrickPlanet.</p>
+</dialog>
+
+<dialog id="leaving" aria-labelledby="leaving-title">
+  <h2 id="leaving-title">Are you logged in to BrickPlanet?</h2>
+  <p>You have to be logged in to see the upload page, so make sure you are before you go on.</p>
+  <p>Then choose your saved picture there. It is in your <b id="leaving-folder"></b> folder.</p>
+  <div class="row"><button id="leaving-go" class="main">Yes, open the upload page</button><button id="leaving-stay">Not yet</button></div>
+</dialog>
+
+<div id="needs" role="alert" hidden>
+  <div>
+    <h2>This browser can’t run the workshop yet</h2>
+    <p id="needs-new" hidden>It is too old. Update it, or use a newer one such as Chrome, Edge, Firefox or Brave.</p>
+    <p id="needs-graphics" hidden>The avatar needs 3D graphics. Turn on hardware acceleration in your browser’s settings, then restart the browser.</p>
+    <p id="needs-storage" hidden>It is not allowed to keep your work. Allow this site to save data in your browser’s settings, then reload the page.</p>
+  </div>
+</div>
+<noscript><p>BrickPlanet Clothing Workshop needs JavaScript. Turn it on in your browser’s settings, then reload the page.</p></noscript>
+
+<div id="toast" role="status"></div>
+
+<dialog id="opener">
+  <div class="head"><h2 id="opener-title"></h2><button id="opener-close">Close</button></div>
+  <div class="tiles" id="opener-tiles"></div>
+  <div class="row"><button id="opener-file">From this computer</button><button id="opener-folder">Open folder</button></div>
+  <input id="design-file" type="file" accept=".png,.jpg,.jpeg,.webp" hidden>
+</dialog>
+</body>
+</html>
