@@ -10,7 +10,7 @@ export const NOTES = [
       'Updates: this list, so you can see what changed.',
       'Feedback: a button to report a bug or share an idea.',
       'Your browser asks before the page closes if you changed something since your last Save.',
-      'The tour and Help explain how saving works, and how not to lose your work.',
+      'The tour and Help explain how saving works, and how not to lose your work. A short reminder shows once an hour.',
     ],
   },
   {

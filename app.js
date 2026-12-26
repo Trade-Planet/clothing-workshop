@@ -26,7 +26,7 @@ const STORE = 'brickplanet-clothing-workshop';
 const settings = {
   kind: 'shirt', tool: 'fill', colour: '#2a74c7', second: '#ffffff', recent: [],
   target: 'side', pattern: 'solid', patternSize: 20, brush: 16, oneSide: false, mirror: false,
-  guide: true, bends: false, lit: true, autosave: true, history: true, welcomed: false, news: null, parts: 'all', apart: '', pose: 'normal',
+  guide: true, bends: false, lit: true, autosave: true, history: true, welcomed: false, news: null, warned: 0, parts: 'all', apart: '', pose: 'normal',
   ...JSON.parse(localStorage.getItem(STORE) ?? '{}'),
 };
 const saveSettings = () => localStorage.setItem(STORE, JSON.stringify(settings));
@@ -1154,4 +1154,6 @@ createGuide({
   onSeen: () => { settings.welcomed = true; saveSettings(); },
   news: settings.news,
   onNews: (version) => { settings.news = version; saveSettings(); },
+  warned: settings.warned,
+  onWarned: (time) => { settings.warned = time; saveSettings(); },
 });

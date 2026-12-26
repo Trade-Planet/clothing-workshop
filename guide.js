@@ -1,5 +1,5 @@
 // The welcome screen, the tour that points at the parts of the page, the help beside it,
-// the patch notes and the feedback.
+// the patch notes, the feedback, and now and then a reminder of how not to lose work.
 
 import { NOTES } from './notes.js';
 
@@ -29,8 +29,11 @@ const FORMS = {
   idea: ['Idea: ', '**What would you like?**\n\n\n**What would it help with?**\n\n'],
 };
 
+const REMIND = 60 * 60_000; // how long until the next reminder, in milliseconds
+
 // seen: whether they have seen the welcome screen. news: the last version whose notes they have seen.
-export function createGuide({ seen, onSeen, news, onNews }) {
+// warned: when they were last told how not to lose their work.
+export function createGuide({ seen, onSeen, news, onNews, warned, onWarned }) {
   const [spot, card] = [$('#spot'), $('#tour')];
   let step = -1; // of the tour, or -1
 
@@ -56,6 +59,7 @@ export function createGuide({ seen, onSeen, news, onNews }) {
     spot.hidden = card.hidden = step < 0;
     if (step < 0) return;
     const [target, title, text] = STEPS[step];
+    if (target === '#open') tellNow(); // this step says it too
     $('#tour-title').textContent = title;
     $('#tour-text').textContent = text;
     $('#tour-count').textContent = `${step + 1} of ${STEPS.length}`;
@@ -84,10 +88,30 @@ export function createGuide({ seen, onSeen, news, onNews }) {
   $('#help-tour').onclick = tour;
   $('#help-welcome').onclick = () => { help(false); $('#welcome').showModal(); };
 
+  // The reminder sits in the corner and leaves the page usable, as people may be in the middle
+  // of something. Who skips the tour gets the first one after a minute.
+  function tellNow() {
+    warned = Date.now();
+    onWarned(warned);
+  }
+  setInterval(() => {
+    if (Date.now() - warned < REMIND || document.hidden || step >= 0 || document.querySelector('dialog[open]')) return;
+    tellNow();
+    $('#reminder').hidden = false;
+  }, 60_000);
+  $('#reminder-close').onclick = () => { $('#reminder').hidden = true; };
+  $('#reminder-more').onclick = () => {
+    $('#reminder').hidden = true;
+    help(true);
+    $('#help-saving').open = true;
+    $('#help-saving').scrollIntoView();
+  };
+
   window.addEventListener('keydown', (e) => {
     if (e.defaultPrevented || document.querySelector('dialog[open]')) return;
     if (e.key === 'Escape') {
       if (step >= 0) go(-1);
+      else if (!$('#reminder').hidden) $('#reminder').hidden = true;
       else help(false);
     } else if (e.key === '?' && !e.target.matches('input, textarea')) help($('#help').hidden);
   });

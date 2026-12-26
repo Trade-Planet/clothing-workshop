@@ -13,18 +13,18 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1b1f23">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=74e00555">
+<link rel="stylesheet" href="./style.css?v=65075012">
 <script type="importmap">{
  "imports": {
   "three": "./lib/three.module.js?v=8003e39d",
   "./body.js": "./body.js?v=54e42e48",
   "./design.js": "./design.js?v=ab81aaa7",
   "./flat.js": "./flat.js?v=34baef2d",
-  "./guide.js": "./guide.js?v=9fd2b6e5",
+  "./guide.js": "./guide.js?v=031bfdbc",
   "./layout.js": "./layout.js?v=fb7cd906",
   "./light.js": "./light.js?v=653448ff",
   "./net.js": "./net.js?v=006baa49",
-  "./notes.js": "./notes.js?v=c540d324",
+  "./notes.js": "./notes.js?v=3d005677",
   "./picker.js": "./picker.js?v=1960ba35",
   "./lib/three.module.js": "./lib/three.module.js?v=8003e39d",
   "./lib/OBJLoader.js": "./lib/OBJLoader.js?v=f5907fce",
@@ -33,7 +33,7 @@
  }
 }</script>
 <script defer src="./needs.js?v=115b8d12"></script>
-<script type="module" src="./app.js?v=cf12277b"></script>
+<script type="module" src="./app.js?v=c4f52cc2"></script>
 </head>
 <body>
 <header id="bar">
@@ -186,7 +186,7 @@
     </ol>
   </details>
 
-  <details><summary>How saving works</summary>
+  <details id="help-saving"><summary>How saving works</summary>
     <p><b>Autosave</b> keeps the shirt and the pants you are working on in this browser, with their layers. You can close the page and carry on later. It says “Autosaved” at the top when it is done.</p>
     <p><b>Save</b> downloads one flat picture, the one to upload to BrickPlanet. It also keeps the design in this browser, under Open or start new.</p>
     <p><b>Open or start new</b> opens a design you saved. Its layers come back too, in the browser you made it in.</p>
@@ -306,6 +306,18 @@
   <p>Then choose your saved picture there. It is in your <b id="leaving-folder"></b> folder.</p>
   <div class="row"><button id="leaving-go" class="main">Yes, open the upload page</button><button id="leaving-stay">Not yet</button></div>
 </dialog>
+
+<div id="reminder" role="status" hidden>
+  <h2>Heads-up: don’t lose your work</h2>
+  <p>Your work is kept in this browser only. You can lose it if you:</p>
+  <ul>
+    <li>open or start another design before you press <b>Save</b></li>
+    <li>clear your browser data, or use a private window</li>
+    <li>have the workshop open in two tabs</li>
+    <li>turn Autosave off and forget to save</li>
+  </ul>
+  <div class="row"><button id="reminder-close" class="main">Got it</button><button id="reminder-more">How saving works</button></div>
+</div>
 
 <dialog id="feedback" aria-labelledby="feedback-title">
   <h2 id="feedback-title">Feedback</h2>
