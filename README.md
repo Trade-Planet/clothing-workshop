@@ -16,10 +16,14 @@ Your designs stay in your own browser. There is no account, no cookies and no tr
 
 ## About
 
-Made by Trade-Planet, not by BrickPlanet. It is free to use and not for sale.
+Made by Trade-Planet, not by BrickPlanet. It is free to use, and what you make with it is yours.
 
-The avatar belongs to BrickPlanet. The template is our own drawing. The 3D view uses [three.js](https://threejs.org), see [its license](lib/LICENSE).
+## License
 
-## Running it yourself
+Copyright © 2026 Trade-Planet. All rights reserved. You may use the workshop for free. You may not publish or sell copies of it, or say that you made it. The [license](LICENSE) has the exact rules.
 
-There is nothing to install or build. Put the files on any web server, for example with `npx serve`.
+The avatar belongs to BrickPlanet. The 3D view uses [three.js](https://threejs.org), which has [its own license](lib/LICENSE).
+
+## Running it on your own computer
+
+There is nothing to install or build. Start any web server in the folder, for example with `npx serve`.
