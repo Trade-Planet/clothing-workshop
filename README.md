@@ -14,6 +14,10 @@ Make shirts and pants for [BrickPlanet](https://www.brickplanet.com) in your bro
 
 Your designs stay in your own browser. There is no account, no cookies and no tracking.
 
+## Feedback
+
+Found a bug, or have an idea? [Tell us here](https://github.com/Trade-Planet/clothing-workshop/issues/new).
+
 ## About
 
 Made by Trade-Planet, not by BrickPlanet. It is free to use, and what you make with it is yours.

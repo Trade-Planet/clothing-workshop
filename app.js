@@ -26,7 +26,7 @@ const STORE = 'brickplanet-clothing-workshop';
 const settings = {
   kind: 'shirt', tool: 'fill', colour: '#2a74c7', second: '#ffffff', recent: [],
   target: 'side', pattern: 'solid', patternSize: 20, brush: 16, oneSide: false, mirror: false,
-  guide: true, bends: false, lit: true, autosave: true, history: true, welcomed: false, parts: 'all', apart: '', pose: 'normal',
+  guide: true, bends: false, lit: true, autosave: true, history: true, welcomed: false, news: null, parts: 'all', apart: '', pose: 'normal',
   ...JSON.parse(localStorage.getItem(STORE) ?? '{}'),
 };
 const saveSettings = () => localStorage.setItem(STORE, JSON.stringify(settings));
@@ -88,6 +88,7 @@ let flatDirty = true; // the flat view has to be drawn again
 let piecesDirty = true; // and what is on its pieces has changed
 const keepTimers = {};
 const unkept = new Map(); // garment -> the number of its latest change that is not kept yet
+const unsaved = new Map(); // garment -> the number of its latest change since Save
 let changes = 0;
 const ready = Promise.all(Object.values(designs).map((d) => recall(d).catch((err) => console.warn(err))));
 let recalled = false;
@@ -101,6 +102,8 @@ function onFrame() {
     thumbsSoon();
     if (!recalled) continue; // never store an empty page over kept work
     unkept.set(d.kind, ++changes);
+    if (d.isEmpty()) unsaved.delete(d.kind);
+    else unsaved.set(d.kind, changes);
     clearTimeout(keepTimers[d.kind]);
     if (settings.autosave) keepTimers[d.kind] = setTimeout(() => keepNow(d, 'Autosaved'), 600);
     drawKept();
@@ -139,7 +142,13 @@ $('#autosave').addEventListener('change', (e) => {
   }
   drawKept();
 });
-window.addEventListener('beforeunload', (e) => { if (unkept.size && !settings.autosave) e.preventDefault(); });
+// The browser asks in its own words whether to leave, also after Ctrl+W. Autosave has the work
+// by then, but not the history, and closing a design by accident is a nuisance anyway.
+window.addEventListener('beforeunload', (e) => {
+  if (!unsaved.size && (settings.autosave || !unkept.size)) return;
+  e.preventDefault();
+  e.returnValue = true; // for older browsers
+});
 
 // ---- flat view -------------------------------------------------------------
 
@@ -988,6 +997,7 @@ async function save() {
   if (saving) return;
   if (d.isEmpty()) { toast('There is nothing to save yet.'); return; }
   saving = true;
+  const change = unsaved.get(d.kind);
   try {
     const { sheet } = d;
     const name = sheet.name.trim() || `My ${d.title.toLowerCase()}`;
@@ -998,6 +1008,7 @@ async function save() {
     const last = sheet.file && stem(sheet.file) === name ? sheet.stamp : null;
     const { file, stamp } = await host.save(d.kind, `${name}.png`, picture, last);
     Object.assign(sheet, { name: stem(file), file, stamp });
+    if (unsaved.get(d.kind) === change) unsaved.delete(d.kind); // nothing changed in the meantime
     await keepLayers(d.kind, file, stamp, await layers).catch((err) => console.warn(err)); // the picture itself is safe
     drawButtons();
     keepNow(d, 'Saved');
@@ -1138,4 +1149,9 @@ await ready;
 requestAnimationFrame(() => { recalled = true; }); // once they are on the avatar, so that doesn't count as a change
 drawSticker();
 drawButtons();
-createGuide({ seen: settings.welcomed, onSeen: () => { settings.welcomed = true; saveSettings(); } });
+createGuide({
+  seen: settings.welcomed,
+  onSeen: () => { settings.welcomed = true; saveSettings(); },
+  news: settings.news,
+  onNews: (version) => { settings.news = version; saveSettings(); },
+});

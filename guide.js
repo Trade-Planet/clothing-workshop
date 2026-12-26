@@ -1,4 +1,7 @@
-// The welcome screen, the tour that points at the parts of the page, and the help beside it.
+// The welcome screen, the tour that points at the parts of the page, the help beside it,
+// the patch notes and the feedback.
+
+import { NOTES } from './notes.js';
 
 const $ = (sel) => document.querySelector(sel);
 const clamp = (n, low, high) => Math.max(low, Math.min(high, n));
@@ -13,11 +16,21 @@ const STEPS = [
   ['#add', 'Add pictures and text', 'Put your own logo or some words on it. With the Move tool you can drag, resize and turn them.'],
   ['#layers', 'Work in layers', 'A new layer is see-through, so you can try things on top without ruining what is below.'],
   ['#history', 'Go back in time', 'Every step is listed here. Click one to go back to it. Ctrl+Z works too.'],
-  ['#save', 'Save and upload', 'Give it a name and press Save. You then get a link to upload the picture to BrickPlanet. The links are in Help too.'],
-  ['#help-open', 'Need help?', 'Everything is explained here, and you can take this tour again.'],
+  ['label:has(#autosave)', 'Your work is kept for you', 'Autosave keeps your shirt and pants in this browser as you go, so you can close the page and carry on later. They are not online, so another browser or device won’t have them.'],
+  ['#save', 'Save and upload', 'Give it a name and press Save when you like it. You get the finished picture, and a link to upload it to BrickPlanet. The links are in Help too.'],
+  ['#open', 'Don’t lose your work', 'Press Save before you open or start another design, because it takes the place of this one. Don’t clear your browser data, don’t use a private window, and keep the workshop open in one tab only.'],
+  ['#help-open', 'Need help?', 'Everything is explained here, and you can take this tour again. Feedback is for bugs and ideas, and Updates shows what is new.'],
 ];
 
-export function createGuide({ seen, onSeen }) {
+// Where feedback goes: what people see there first, to fill in.
+const REPORTS = 'https://github.com/Trade-Planet/clothing-workshop/issues';
+const FORMS = {
+  bug: ['Bug: ', '**What went wrong?**\n\n\n**What were you doing when it happened?**\n\n\n**Which browser and device?** For example Chrome on Windows.\n\n'],
+  idea: ['Idea: ', '**What would you like?**\n\n\n**What would it help with?**\n\n'],
+};
+
+// seen: whether they have seen the welcome screen. news: the last version whose notes they have seen.
+export function createGuide({ seen, onSeen, news, onNews }) {
   const [spot, card] = [$('#spot'), $('#tour')];
   let step = -1; // of the tour, or -1
 
@@ -78,6 +91,35 @@ export function createGuide({ seen, onSeen }) {
       else help(false);
     } else if (e.key === '?' && !e.target.matches('input, textarea')) help($('#help').hidden);
   });
+
+  for (const [kind, [title, body]] of Object.entries(FORMS)) {
+    $(`#feedback-${kind}`).onclick = () => {
+      window.open(`${REPORTS}/new?${new URLSearchParams({ title, body })}`, '_blank', 'noopener,noreferrer');
+      $('#feedback').close();
+    };
+  }
+  $('#feedback-open').onclick = $('#help-feedback').onclick = () => $('#feedback').showModal();
+  $('#feedback-close').onclick = () => $('#feedback').close();
+
+  const el = (tag, textContent, ...inside) => {
+    const element = Object.assign(document.createElement(tag), { textContent });
+    element.append(...inside);
+    return element;
+  };
+  const line = (text) => el('li', '', ...text.split(/(#\d+\b)/).map((bit, i) => ( // every second one is a report's number
+    i % 2 ? Object.assign(el('a', bit), { href: `${REPORTS}/${bit.slice(1)}`, target: '_blank', rel: 'noopener noreferrer', title: `Report ${bit} on GitHub` }) : bit)));
+  $('#news-list').replaceChildren(...NOTES.map(({ version, date, ...lists }) => el('section', '',
+    el('h3', `Version ${version}`, el('span', date)),
+    ...[['added', 'New'], ['better', 'Better'], ['fixed', 'Fixed']].filter(([key]) => lists[key]).flatMap(([key, name]) => [
+      el('h4', name), el('ul', '', ...lists[key].map(line))]))));
+  const read = () => {
+    $('#news-open').classList.remove('fresh');
+    onNews(NOTES[0].version);
+  };
+  $('#news-open').onclick = () => { read(); $('#news').showModal(); };
+  $('#news-close').onclick = () => $('#news').close();
+  if (!seen) read(); // it is all new to them
+  else $('#news-open').classList.toggle('fresh', news !== NOTES[0].version);
 
   $('#welcome').addEventListener('close', onSeen);
   $('#welcome-start').onclick = () => $('#welcome').close();

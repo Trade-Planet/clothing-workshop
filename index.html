@@ -13,17 +13,18 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1b1f23">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=19f6b4f4">
+<link rel="stylesheet" href="./style.css?v=74e00555">
 <script type="importmap">{
  "imports": {
   "three": "./lib/three.module.js?v=8003e39d",
   "./body.js": "./body.js?v=54e42e48",
   "./design.js": "./design.js?v=ab81aaa7",
   "./flat.js": "./flat.js?v=34baef2d",
-  "./guide.js": "./guide.js?v=4a85b70e",
+  "./guide.js": "./guide.js?v=9fd2b6e5",
   "./layout.js": "./layout.js?v=fb7cd906",
   "./light.js": "./light.js?v=653448ff",
   "./net.js": "./net.js?v=006baa49",
+  "./notes.js": "./notes.js?v=c540d324",
   "./picker.js": "./picker.js?v=1960ba35",
   "./lib/three.module.js": "./lib/three.module.js?v=8003e39d",
   "./lib/OBJLoader.js": "./lib/OBJLoader.js?v=f5907fce",
@@ -32,7 +33,7 @@
  }
 }</script>
 <script defer src="./needs.js?v=115b8d12"></script>
-<script type="module" src="./app.js?v=0d3df730"></script>
+<script type="module" src="./app.js?v=cf12277b"></script>
 </head>
 <body>
 <header id="bar">
@@ -50,7 +51,11 @@
   <input id="name" type="text" maxlength="80" aria-label="Name">
   <button id="save" class="main">Save</button>
   </div>
+  <div id="more">
+  <button id="news-open">Updates</button>
+  <button id="feedback-open">Feedback</button>
   <button id="help-open" title="?" aria-controls="help" aria-expanded="false">Help</button>
+  </div>
   <span id="live" data-state="wait" role="status">Connecting</span>
 </header>
 
@@ -181,6 +186,23 @@
     </ol>
   </details>
 
+  <details><summary>How saving works</summary>
+    <p><b>Autosave</b> keeps the shirt and the pants you are working on in this browser, with their layers. You can close the page and carry on later. It says “Autosaved” at the top when it is done.</p>
+    <p><b>Save</b> downloads one flat picture, the one to upload to BrickPlanet. It also keeps the design in this browser, under Open or start new.</p>
+    <p><b>Open or start new</b> opens a design you saved. Its layers come back too, in the browser you made it in.</p>
+    <h3>So you don’t lose your work</h3>
+    <ul>
+      <li><b>Save before you open or start another design.</b> It takes the place of the one you are on.</li>
+      <li><b>Don’t clear your browser data.</b> That deletes the work kept here.</li>
+      <li><b>Don’t use a private window.</b> It forgets everything when you close it.</li>
+      <li><b>Don’t use two tabs at once.</b> The last one you change replaces the work of the other.</li>
+      <li><b>Look before you leave.</b> Your browser asks before the page closes if you changed something since your last Save.</li>
+      <li><b>Leave Autosave on.</b> When it is off, only Save keeps your work.</li>
+      <li><b>Stay in the same browser.</b> Your work is not online, so other browsers and devices don’t have it.</li>
+    </ul>
+    <p>The <b>History</b> list starts again when you close or reload the page.</p>
+  </details>
+
   <details><summary>Tools</summary>
     <dl>
       <dt>Fill <kbd>F</kbd></dt><dd>Colours one side, a whole part, or everything. It also does stripes, bars, checks, dots and fades, which use the second colour.</dd>
@@ -223,15 +245,13 @@
     <p><b>Make it paint</b> merges it into its layer, so you can paint over it.</p>
   </details>
 
-  <details><summary>Saving and uploading</summary>
-    <p><b>Save</b> downloads one flat picture. That is the one to upload to BrickPlanet.</p>
+  <details><summary>Uploading to BrickPlanet</summary>
+    <p>Press <b>Save</b> first, then upload the saved picture.</p>
     <ul>
       <li><a href="https://www.brickplanet.com/shop/new/6">Upload a shirt to BrickPlanet</a></li>
       <li><a href="https://www.brickplanet.com/shop/new/7">Upload pants to BrickPlanet</a></li>
     </ul>
     <p>You have to be logged in to BrickPlanet to see those pages. Choose your saved picture there, and BrickPlanet shows it on an avatar before you create the item.</p>
-    <p><b>Autosave</b> keeps your work in this browser as you go, with its layers, so you can close the page and carry on later.</p>
-    <p><b>Open or start new</b> opens an earlier design. Its layers come back too, in the browser you made it in.</p>
   </details>
 
   <details><summary>Keyboard</summary>
@@ -255,6 +275,7 @@
       <dt>My work is gone</dt><dd>It is kept in one browser. A private window, another browser, or clearing your browser data starts empty. Pictures you downloaded are still on your computer.</dd>
       <dt>It is slow or jerky</dt><dd>Turn on hardware acceleration in your browser’s settings.</dd>
     </dl>
+    <button id="help-feedback">Report a bug</button>
   </details>
 
   <details><summary>Your data and about</summary>
@@ -284,6 +305,19 @@
   <p>You have to be logged in to see the upload page, so make sure you are before you go on.</p>
   <p>Then choose your saved picture there. It is in your <b id="leaving-folder"></b> folder.</p>
   <div class="row"><button id="leaving-go" class="main">Yes, open the upload page</button><button id="leaving-stay">Not yet</button></div>
+</dialog>
+
+<dialog id="feedback" aria-labelledby="feedback-title">
+  <h2 id="feedback-title">Feedback</h2>
+  <p>Is something broken, or do you have an idea to make it better? Let us know.</p>
+  <p class="note">This opens GitHub, where you need a free account. Everyone can read what you write there.</p>
+  <div class="row"><button id="feedback-bug" class="main">Report a bug</button><button id="feedback-idea">Share an idea</button><button id="feedback-close">Close</button></div>
+</dialog>
+
+<dialog id="news" aria-labelledby="news-title">
+  <div class="head"><h2 id="news-title">Updates</h2><button id="news-close">Close</button></div>
+  <div id="news-list"></div>
+  <p class="note">A number such as #12 is the report a change came from. <a href="https://github.com/Trade-Planet/clothing-workshop/issues?q=is%3Aissue" target="_blank" rel="noopener noreferrer">See all reports on GitHub</a></p>
 </dialog>
 
 <div id="needs" role="alert" hidden>
