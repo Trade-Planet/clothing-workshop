@@ -12,7 +12,8 @@ Make shirts and pants for [BrickPlanet](https://www.brickplanet.com) in your bro
 - Ready-made shading, from soft folds to crystal, to put over your colours
 - Layers, and a history of your last 50 steps
 - Colours look the way BrickPlanet's light shows them
-- Save gives you the picture to upload to BrickPlanet
+- Save the template with your design on it, in the real shape of the male or female avatar to draw on in another program, or in BrickPlanet's layout to upload as it is
+- Save gives you your design on our own template, ready to upload to BrickPlanet
 
 Your designs stay in your own browser. There is no account, no cookies and no tracking.
 

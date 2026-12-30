@@ -13,28 +13,30 @@
 <meta name="twitter:card" content="summary_large_image">
 <meta name="theme-color" content="#1b1f23">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="./style.css?v=a9cc2ee2">
+<link rel="stylesheet" href="./style.css?v=cc876ef0">
 <script type="importmap">{
  "imports": {
   "three": "./lib/three.module.js?v=8003e39d",
   "./body.js": "./body.js?v=79281065",
-  "./design.js": "./design.js?v=82373f24",
+  "./design.js": "./design.js?v=5a1844a3",
   "./flat.js": "./flat.js?v=7bba082a",
   "./guide.js": "./guide.js?v=2f1b09db",
   "./layout.js": "./layout.js?v=fb7cd906",
   "./light.js": "./light.js?v=653448ff",
   "./net.js": "./net.js?v=23bd8bb5",
-  "./notes.js": "./notes.js?v=13f97985",
+  "./notes.js": "./notes.js?v=8003ce5f",
   "./picker.js": "./picker.js?v=1960ba35",
   "./shading.js": "./shading.js?v=5f988020",
+  "./shape.js": "./shape.js?v=5d1c0c06",
+  "./sheet.js": "./sheet.js?v=7ba0c03b",
   "./lib/three.module.js": "./lib/three.module.js?v=8003e39d",
   "./lib/OBJLoader.js": "./lib/OBJLoader.js?v=f5907fce",
   "./lib/OrbitControls.js": "./lib/OrbitControls.js?v=fffff246",
-  "./host.js": "./host.js?v=e3698603"
+  "./host.js": "./host.js?v=f85622ae"
  }
 }</script>
 <script defer src="./needs.js?v=115b8d12"></script>
-<script type="module" src="./app.js?v=db6fcb21"></script>
+<script type="module" src="./app.js?v=7dd239c3"></script>
 </head>
 <body>
 <header id="bar">
@@ -165,6 +167,7 @@
     <button id="guide">Template guide</button>
     <button id="lit" title="Show colours the way BrickPlanet's light makes them look on the avatar. Off shows the plain paint, as it is saved.">Avatar colours</button>
     <button id="bends" title="Show where the avatar's body bends">Body lines</button>
+    <button id="sheet-save" title="Save this template as a picture, to upload it or to edit it in another program">Save template</button>
   </div>
 </main>
 
@@ -196,7 +199,7 @@
 
   <details id="help-saving"><summary>How saving works</summary>
     <p><b>Autosave</b> keeps the shirt and the pants you are working on in this browser, with their layers. You can close the page and carry on later. It says “Autosaved” at the top when it is done.</p>
-    <p><b>Save</b> downloads one flat picture, the one to upload to BrickPlanet. It also keeps the design in this browser, under Open or start new. Saving again after a change makes a new file, such as “My shirt (2)”, so your earlier ones stay.</p>
+    <p><b>Save</b> downloads your design on our template, with the background and the names of the parts. That is the picture to upload to BrickPlanet: every part is where BrickPlanet has it, and only what is inside the parts shows on the avatar. Save also keeps the design in this browser, under Open or start new. Saving again after a change makes a new file, such as “My shirt (2)”, so your earlier ones stay.</p>
     <p><b>Open or start new</b> opens a design you saved. Its layers come back too, in the browser you made it in.</p>
     <h3>So you don’t lose your work</h3>
     <ul>
@@ -235,7 +238,7 @@
   <details><summary>Colours</summary>
     <p>Click a colour to mix your own, or type or paste a hex code such as #2A74C7.</p>
     <p>BrickPlanet’s light is strong, so colours look brighter on the avatar than the paint you pick. <b>On the avatar</b> shows how yours will look. Turn off <b>Avatar colours</b> to see the plain paint on the template.</p>
-    <p><b>Parts with no paint are bare</b>: the white body shows there, also through see-through paint. Leave the hands without paint if you want no gloves.</p>
+    <p><b>Parts with no paint are bare</b>: the body shows there. It is white here, and on BrickPlanet it has the player’s own colour. Leave the hands without paint if you want no gloves. Shading counts as white cloth where there is no colour under it.</p>
   </details>
 
   <details><summary>Layers and history</summary>
@@ -279,6 +282,13 @@
       <dt><kbd>Delete</kbd></dt><dd>Remove it</dd>
       <dt><kbd>?</kbd></dt><dd>Help</dd>
     </dl>
+  </details>
+
+  <details><summary>Editing in another program</summary>
+    <p><b>Save template</b>, below the template, gives you a picture of it with your design on it and the names of the parts. With nothing painted yet it is an empty template. Paint only inside the parts, and keep the background and the shape of the picture as they are.</p>
+    <p><b>To draw on</b> has the parts in the real shape of the male or the female avatar. Nothing gets squeezed: a circle stays a circle on that avatar, and lines meet at the seams. When you are done, drop it on the page or use <b>Open or start new</b>. It goes on the avatar as one layer, and <b>Save</b> makes the picture to upload. BrickPlanet can’t use the drawing itself.</p>
+    <p><b>To upload to BrickPlanet</b> is the same picture as <b>Save</b> makes. Every part is where BrickPlanet has it, so you can upload it as it is. BrickPlanet squeezes it onto the avatar, most of all on the arms and legs. The ovals beside the parts show how wide to draw things there.</p>
+    <p>Both avatars wear the same picture on bodies of a different shape, so something that is exactly round on one can be a little less round on the other.</p>
   </details>
 
   <details><summary>Something is wrong</summary>
@@ -357,6 +367,13 @@
 <noscript><p>BrickPlanet Clothing Workshop needs JavaScript. Turn it on in your browser’s settings, then reload the page.</p></noscript>
 
 <div id="toast" role="status"></div>
+
+<dialog id="template" aria-labelledby="template-title">
+  <div class="head"><h2 id="template-title">Save template</h2><button id="template-close">Close</button></div>
+  <button class="choice" value="male"><b>To draw on, male avatar</b><span>In its real shape, so what you draw looks the same on the avatar. Drop it back on this page when you are done.</span></button>
+  <button class="choice" value="female"><b>To draw on, female avatar</b><span>In its real shape, so what you draw looks the same on the avatar. Drop it back on this page when you are done.</span></button>
+  <button class="choice" value=""><b>To upload to BrickPlanet</b><span>The same picture as Save makes, so you can upload it as it is. BrickPlanet squeezes it onto the avatar.</span></button>
+</dialog>
 
 <dialog id="opener">
   <div class="head"><h2 id="opener-title"></h2><button id="opener-close">Close</button></div>

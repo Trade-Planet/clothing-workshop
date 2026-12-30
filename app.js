@@ -2,14 +2,16 @@
 // them to the avatar.
 
 import { KINDS, SIZE } from './layout.js';
-import { BODIES, SCALE, around, boxOf, sideOf, spotAt, spotOn, useBody, zonesNear } from './net.js';
-import { Design, dropLayers, drawText, keep, keepLayers, layersOf, makeCanvas, pack, pixelsOf, recall } from './design.js';
+import { BODIES, SCALE, around, asOn, boxOf, sideOf, spotAt, spotOn, useBody, zonesNear } from './net.js';
+import { Design, asCloth, dropLayers, drawText, keep, keepLayers, layersOf, makeCanvas, pack, pixelsOf, recall } from './design.js';
 import { SKIN, createBody } from './body.js';
 import { createFlat } from './flat.js';
 import { seenAs } from './light.js';
 import { createPicker } from './picker.js';
 import { createGuide } from './guide.js';
 import { shadesFor } from './shading.js';
+import { drawShape, readShape, shapeIn } from './shape.js';
+import { drawSheet, readSheet, sheetIn } from './sheet.js';
 import * as host from './host.js';
 
 const $ = (sel) => document.querySelector(sel);
@@ -74,7 +76,7 @@ window.addEventListener('click', (e) => {
   const kind = Object.keys(UPLOAD).find((k) => UPLOAD[k] === e.target.closest?.('a')?.href);
   if (!kind) return;
   e.preventDefault();
-  $('#leaving-folder').textContent = host.folderOf(kind);
+  $('#leaving-folder').textContent = host.folderOf();
   $('#leaving-go').value = kind;
   $('#leaving').showModal();
 });
@@ -504,6 +506,10 @@ async function placeFromFolder(picture, spot) {
 async function uploadPictures(files, spot) {
   for (const file of files) {
     try {
+      if (templateIn(await createImageBitmap(file).catch(() => ({})))) {
+        await openDesign(file, stem(file.name));
+        continue;
+      }
       await host.save('picture', file.name, file);
       await place(file, spot);
     } catch (err) {
@@ -604,8 +610,8 @@ $('#add-text').onclick = () => {
 };
 $('#add-picture').onclick = () => $('#picture-file').click();
 $('#picture-file').onchange = (e) => { const files = [...e.target.files]; e.target.value = ''; uploadPictures(files); };
+$('#open-pictures').hidden = !host.openFolder;
 for (const [button, kind] of [['#open-pictures', () => 'picture'], ['#opener-folder', () => settings.kind]]) {
-  $(button).hidden = !host.openFolder;
   $(button).onclick = () => host.openFolder(kind()).catch((err) => toast(err.message));
 }
 
@@ -621,6 +627,12 @@ for (const box of [$('#flat'), $('#body')]) {
   });
 }
 for (const type of ['dragover', 'drop']) window.addEventListener(type, (e) => e.preventDefault()); // a stray drop must not leave the page
+window.addEventListener('drop', (e) => { // anywhere else on the page
+  const files = [...e.dataTransfer.files];
+  if (!files.length || carried || layerDragged || e.target.closest?.('#flat, #body')) return;
+  if ($('#opener').open) openDesign(files[0], stem(files[0].name));
+  else if (!document.querySelector('dialog[open]')) uploadPictures(files);
+});
 
 // ---- layers ----------------------------------------------------------------
 
@@ -726,7 +738,7 @@ async function shade({ name, picture }) {
       shadePaint.set(picture, fetch(picture).then((res) => {
         if (!res.ok) throw new Error(res.status);
         return res.blob();
-      }).then(createImageBitmap).then(pixelsOf));
+      }).then(createImageBitmap).then((image) => asCloth(d.kind, pixelsOf(image))));
     }
     const paint = await shadePaint.get(picture);
     d.remember(`Shading: ${name}`);
@@ -1034,10 +1046,8 @@ async function save() {
   try {
     const { sheet } = d;
     const name = sheet.name.trim() || `My ${d.title.toLowerCase()}`;
-    const { changed } = d;
     const layers = pack(d);
-    const picture = await new Promise((r) => d.compose().toBlob(r));
-    d.changed ||= changed; // what was still to be shown on the avatar still is
+    const picture = await new Promise((r) => drawSheet(d).toBlob(r)); // on our template, for BrickPlanet
     const last = sheet.file && stem(sheet.file) === name ? sheet.stamp : null;
     const { file, stamp } = await host.save(d.kind, `${name}.png`, picture, last);
     Object.assign(sheet, { name: stem(file), file, stamp });
@@ -1045,7 +1055,7 @@ async function save() {
     await keepLayers(d.kind, file, stamp, await layers).catch((err) => console.warn(err)); // the picture itself is safe
     drawButtons();
     keepNow(d, 'Saved');
-    toast(host.savedAs(file, d.kind), 8000, d.kind);
+    toast(host.savedAs(file), 8000, d.kind);
     return file;
   } catch (err) {
     toast(`Not saved. ${err.message}`, 6000);
@@ -1057,19 +1067,33 @@ async function save() {
 $('#save').onclick = save;
 
 // layers are the ones it was made of, if they are known. Resolves to whether it worked.
+// Which of our own templates a picture is, as { kind }, with who if it has an avatar's real shape.
+function templateIn(image) {
+  const kind = sheetIn(image);
+  return kind ? { kind } : shapeIn(image);
+}
+
 async function openDesign(source, name, layers) {
-  const d = design();
   try {
     let image = null;
+    let own = null; // if it is our own template, which one
     if (source && !layers) {
       image = await createImageBitmap(source);
-      if (Math.abs(image.width / image.height - 1) > 0.01) toast(`That picture is ${image.width} × ${image.height}. The template is square, so it is stretched.`, 6000);
+      own = templateIn(image);
+      if (own) {
+        name = name.replace(/( (fe)?male)? template( ?\(\d+\))?$/i, '');
+        if (own.kind !== settings.kind) set('kind', own.kind);
+        if (own.who && own.who !== settings.avatar) set('avatar', own.who);
+      } else if (Math.abs(image.width / image.height - 1) > 0.01) toast(`That picture is ${image.width} × ${image.height}. The template is square, so it is stretched.`, 6000);
     }
+    const d = design();
+    const paint = own && (own.who ? readShape(image, own) : readSheet(image, own.kind));
     d.remember(source ? `Open ${name}` : 'Start new'); // Undo brings back what was there
-    d.replace(layers ?? { image });
+    d.replace(layers ?? (own ? { paint } : { image }));
     d.sheet = { name, file: null, stamp: null }; // saving makes a new file, so the opened one stays as it was
     $('#opener').close();
     redraw();
+    if (own) toast('Your template is on the avatar.');
     return true;
   } catch {
     toast(`“${name}” can't be opened as a picture.`);
@@ -1080,6 +1104,7 @@ async function openDesign(source, name, layers) {
 function drawOpener() {
   const kind = settings.kind;
   $('#opener-title').textContent = shelves[kind].name;
+  $('#opener-folder').hidden = !shelves[kind].pictures.some((p) => p.base);
   $('#opener-tiles').replaceChildren(
     el('button', { onclick: () => openDesign(null, '') }, el('span', { className: 'blank' }), el('span', { className: 'label', textContent: 'Start new' })),
     ...shelves[kind].pictures.map((p) => removable(kind, p, tile(p, () => openSaved(kind, p)))));
@@ -1092,6 +1117,28 @@ $('#opener').addEventListener('click', (e) => { if (e.target === $('#opener')) $
 $('#opener-file').onclick = () => $('#design-file').click();
 $('#design-file').onchange = (e) => { const [file] = e.target.files; e.target.value = ''; if (file) openDesign(file, stem(file.name)); };
 
+// ---- our own template as a picture -------------------------------------------
+
+$('#sheet-save').onclick = () => { release(); $('#template').showModal(); };
+$('#template-close').onclick = () => $('#template').close();
+$('#template').addEventListener('click', (e) => { if (e.target === $('#template')) $('#template').close(); });
+
+// who: the avatar whose real shape it gets, or '' for BrickPlanet's layout.
+async function saveTemplate(who) {
+  const d = design();
+  const file = `${d.sheet.name.trim() || `My ${d.title.toLowerCase()}`}${who && ` ${who}`} template.png`;
+  const canvas = who ? asOn(who, () => drawShape(d)) : drawSheet(d);
+  if (who) d.changed = true; // the flat view goes back to the avatar in use
+  const url = URL.createObjectURL(await new Promise((r) => canvas.toBlob(r)));
+  el('a', { href: url, download: file }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  toast(who ? `Downloaded “${file}”. Draw on it in any program, then drop it back on this page.`
+    : `Downloaded “${file}”. You can upload it to BrickPlanet as it is.`, 9000);
+}
+for (const button of document.querySelectorAll('#template .choice')) {
+  button.onclick = () => { $('#template').close(); saveTemplate(button.value); };
+}
+
 // ---- folders, kept up to date ----------------------------------------------
 
 let shelves = { shirt: { name: 'Shirts', pictures: [] }, pants: { name: 'Pants', pictures: [] }, picture: { name: 'Pictures', pictures: [] } };
@@ -1100,7 +1147,7 @@ const tile = (p, onclick) => el('button', { title: p.file, onclick },
 
 // Where there is no folder to delete it from, the tile gets a button for that. It takes a second click.
 function removable(kind, p, button) {
-  if (!host.remove) return button;
+  if (p.base) return button; // it is in a folder
   const cross = el('button', { className: 'gone', title: `Remove “${stem(p.file)}”`, textContent: '×' });
   const calm = () => { cross.textContent = '×'; cross.classList.remove('sure'); };
   cross.ariaLabel = cross.title;

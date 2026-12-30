@@ -4,6 +4,33 @@
 //   fixed: ['Text no longer disappears when you turn it (#12).'],
 export const NOTES = [
   {
+    version: '1.5',
+    date: '30 December 2026',
+    better: [
+      'Save puts your design on our own template, with the background and the name of every part. You upload it to BrickPlanet as before.',
+      'Very thin lines on a part without paint show up better on avatars with a darker body colour.',
+    ],
+    fixed: [
+      'Shading on a part without colour was saved with holes, where the body colour of the avatar showed. It now covers the whole part, as white cloth.',
+      'Lines and text on a part without paint had a thin light edge, which showed on avatars with a darker body colour.',
+    ],
+  },
+  {
+    version: '1.4',
+    date: '29 December 2026',
+    added: [
+      'Save template, below the template: a picture of our own template with your design on it and the name of every part, for any drawing program.',
+      'Choose “To draw on” for the real shape of the male or the female avatar. A circle stays a circle there, and lines meet at the seams. Drop it back on the page when you are done.',
+      'Choose “To upload to BrickPlanet” for a template that you can upload there as it is.',
+    ],
+    better: [
+      'You can drop a picture anywhere on the page, also one you saved, to go on with it.',
+    ],
+    fixed: [
+      'Ten of the shading styles left a thin line on top of the right leg, and a grey square in the saved picture.',
+    ],
+  },
+  {
     version: '1.3',
     date: '26 December 2026',
     added: [

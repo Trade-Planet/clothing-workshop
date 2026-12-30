@@ -34,7 +34,7 @@ function solid(picture) {
 // nearest worn one: they get its colour, so that nothing else shows along the seams.
 const RIM = 8;
 const templates = {};
-function templateOf(kind) {
+export function templateOf(kind) {
   if (templates[kind]) return templates[kind];
   const [, ctx] = makeCanvas(SIZE, SIZE, true);
   for (const { shapes } of KINDS[kind].zones) {
@@ -60,6 +60,79 @@ function templateOf(kind) {
     edge = next;
   }
   return templates[kind] = { worn, rim };
+}
+
+// The soft edge of paint on a bare part is mixed with white, as BrickPlanet's preview shows it
+// solid. On a player with a body of another colour that would be a light line around everything,
+// so it is saved see-through as well: hardly there where there is little paint. It is not less than
+// FAINT, or a canvas forgets the colour.
+const FAINT = 16;
+const NEAR = [];
+for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x || y) NEAR.push([x, y]);
+const FURTHER = [3, 4, 5, 6, 7, 8].flatMap((n) => [1, SIZE - 1, SIZE, SIZE + 1].flatMap((by) => [n * by, -n * by]));
+
+// The most paint around a pixel, itself included, if that pixel is at such an edge, or in a gap
+// too narrow to be bare, such as between two letters on a bare part. Otherwise 0.
+export function edgeOf(alphas, worn, i) {
+  const x = i % SIZE;
+  let most = alphas[i];
+  let bare = false;
+  let gap = false;
+  for (const [dx, dy] of NEAR) {
+    const other = i + dy * SIZE + dx;
+    if (x + dx < 0 || x + dx >= SIZE || !worn[other]) continue;
+    if (alphas[other] < 3) bare = true;
+    else if (alphas[other] > most) most = alphas[other];
+    if (alphas[other] > 230 && alphas[2 * i - other] > 230) gap = true; // paint on both sides
+  }
+  bare ||= gap && FURTHER.some((by) => worn[i + by] && alphas[i + by] < 3);
+  return bare && most > 180 ? most : 0; // fainter than that it is shading
+}
+const faded = (alpha, most) => Math.max(FAINT, Math.round(255 * (alpha / most) ** 3));
+
+// Very thin lines are all edge, so they would hardly show. They get more paint.
+const THIN = 1.5;
+function isThin(alphas, worn, i) { // bare on both sides one way, and paint on both sides another way
+  let [across, along] = [false, false];
+  for (const [dx, dy] of NEAR) {
+    const [one, other] = [i + dy * SIZE + dx, i - dy * SIZE - dx];
+    if (!worn[one] || !worn[other]) continue;
+    if (alphas[one] < 3 && alphas[other] < 3) across = true;
+    else if (alphas[one] > 2 && alphas[other] > 2) along = true;
+  }
+  return across && along;
+}
+
+// The paint such an edge was made of, from what was saved.
+export function unfade(data, alphas, worn, i) {
+  const k = i * 4;
+  const share = Math.cbrt(alphas[i] / 255);
+  for (let c = 0; c < 3; c++) data[k + c] = (data[k + c] - 255 * (1 - share)) / share;
+  data[k + 3] = (share * 255) / (isThin(alphas, worn, i) ? THIN : 1);
+}
+
+// Shading is cloth: where it has no folds it still covers the body, or a player's own body colour
+// would show through in patches. So a part with shading gets a trace of it all over, too little to
+// see. The pelvis goes with the legs. Hands and shoes stay bare, unless the shading is on them.
+const TRACE = 4;
+export function asCloth(kind, paint) {
+  const { data } = paint;
+  const groups = new Map();
+  for (const { group, patches } of KINDS[kind].zones) {
+    if (!groups.has(group)) groups.set(group, []);
+    for (const { index } of patches) groups.get(group).push(index);
+  }
+  const isShaded = (all) => {
+    let [some, count] = [0, 0];
+    for (const index of all) for (const i of index) { count++; if (data[i * 4 + 3] > 2) some++; }
+    return some > count * 0.05;
+  };
+  const shaded = [...groups.values()].filter(isShaded);
+  if (shaded.length && groups.has('Pelvis')) shaded.push(groups.get('Pelvis'));
+  for (const all of shaded) for (const index of all) for (const i of index) {
+    if (data[i * 4 + 3] < TRACE) data.set([0, 0, 0, TRACE], i * 4);
+  }
+  return paint;
 }
 
 const parse = (colour) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
@@ -408,7 +481,7 @@ export class Design {
   }
 
   // Replaces the whole design, with a picture or with layers from unpack().
-  replace({ image, layers = [newLayer(FIRST, solid(pixelsOf(image)))], active = layers[0].id }) {
+  replace({ image, paint = solid(pixelsOf(image)), layers = [newLayer(FIRST, paint)], active = layers[0].id }) {
     Object.assign(this, { layers, active, selected: null, changed: true });
   }
 
@@ -600,11 +673,16 @@ export class Design {
     // forgets the colour of what is fully see-through and BrickPlanet would show that black.
     const { data } = this.done;
     const { worn, rim } = templateOf(this.kind);
-    for (let k = 0; k < data.length; k += 4) {
-      const alpha = data[k + 3];
-      if (alpha === 255 || (!alpha && !worn[k / 4])) continue;
+    const alphas = this.alphas ??= new Uint8Array(SIZE * SIZE);
+    for (let i = 0; i < alphas.length; i++) alphas[i] = data[i * 4 + 3];
+    for (let i = 0; i < alphas.length; i++) {
+      let alpha = alphas[i];
+      if (alpha === 255 || (!alpha && !worn[i])) continue;
+      const k = i * 4;
+      let most = alpha && worn[i] ? edgeOf(alphas, worn, i) : 0;
+      if (most && isThin(alphas, worn, i)) [alpha, most] = [alpha, most].map((n) => Math.min(255, n * THIN));
       for (let c = 0; c < 3; c++) data[k + c] = (data[k + c] * alpha + 255 * (255 - alpha)) / 255;
-      data[k + 3] = alpha ? 255 : 1;
+      data[k + 3] = most ? faded(alpha, most) : alpha ? 255 : 1;
     }
     const all = new Uint32Array(data.buffer);
     for (const [pixel, from] of rim) all[pixel] = all[from];
@@ -636,20 +714,21 @@ export class Design {
 // ---- keeping unfinished work ---------------------------------------------------
 // Each garment is kept in the browser as you go, so closing the page loses nothing.
 
-const db = new Promise((resolve, reject) => {
-  const open = indexedDB.open('clothing-workshop', 1);
-  open.onupgradeneeded = () => open.result.createObjectStore('designs');
-  open.onsuccess = () => resolve(open.result);
-  open.onerror = () => reject(open.error);
+const open = (name, box) => new Promise((resolve, reject) => {
+  const request = indexedDB.open(name, 1);
+  request.onupgradeneeded = () => request.result.createObjectStore(box);
+  request.onsuccess = () => resolve(request.result);
+  request.onerror = () => reject(request.error);
 });
-async function store(mode, run) {
-  const box = (await db).transaction('designs', mode).objectStore('designs');
+const storeIn = (db, name) => async (mode, run) => {
+  const box = (await db).transaction(name, mode).objectStore(name);
   return new Promise((resolve, reject) => {
     const request = run(box);
     request.onsuccess = () => resolve(request.result);
     request.onerror = () => reject(request.error);
   });
-}
+};
+const store = storeIn(open('clothing-workshop', 'designs'), 'designs');
 
 const pictures = new WeakMap(); // paint that won't change any more -> its file
 function fileOf({ paint, shared }) {
@@ -685,7 +764,7 @@ async function unpack(kind, { active, layers, paint, stickers }) {
   return {
     active,
     layers: await Promise.all((layers ?? [{ paint, stickers }]).map(async ({ paint: file, stickers: list, ...rest }) => ({
-      ...newLayer(FIRST, pixelsOf(await createImageBitmap(file))),
+      ...newLayer(FIRST, await createImageBitmap(file).then(pixelsOf).then((pixels) => (rest.shade ? asCloth(kind, pixels) : pixels))),
       ...rest,
       stickers: await Promise.all(list.map(async (s) => (
         { ...onFlat(kind, s), image: s.type === 'text' ? drawText(s) : await createImageBitmap(s.file) }))),
@@ -712,4 +791,69 @@ export const dropLayers = (kind, file) => store('readwrite', (box) => box.delete
 export async function layersOf(kind, file, stamp) {
   const kept = await store('readonly', (box) => box.get(`${kind}/${file}`));
   return kept?.stamp === stamp ? unpack(kind, kept) : null;
+}
+
+// ---- saved pictures -------------------------------------------------------------
+// Save downloads the picture. It is also kept in this browser, to open it again.
+
+const filed = storeIn(open('clothing-workshop-files', 'files'), 'files'); // [kind, file] -> { picture, stamp }
+const urls = new Map(); // "kind/file" -> { stamp, url }
+function urlOf(id, { picture, stamp }) {
+  if (urls.get(id)?.stamp !== stamp) {
+    if (urls.has(id)) URL.revokeObjectURL(urls.get(id).url);
+    urls.set(id, { stamp, url: URL.createObjectURL(picture) });
+  }
+  return urls.get(id).url;
+}
+
+// The kept pictures of a kind, as [{ id, file, files, url }].
+export async function filesOf(kind) {
+  const [keys, files] = await Promise.all([filed('readonly', (box) => box.getAllKeys()), filed('readonly', (box) => box.getAll())]);
+  return keys.flatMap(([of, file], i) => {
+    const id = `${of}/${file}`;
+    return of === kind ? [{ id, file, files: { [file]: files[i].stamp }, url: urlOf(id, files[i]) }] : [];
+  });
+}
+export const dropFile = (kind, file) => filed('readwrite', (box) => box.delete([kind, file]));
+
+export function download(picture, file) {
+  const url = URL.createObjectURL(picture);
+  const a = Object.assign(document.createElement('a'), { href: url, download: file });
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+const bytes = async (blob) => new Uint8Array(await blob.arrayBuffer());
+async function same(one, other) {
+  if (one.size !== other.size) return false;
+  const [a, b] = await Promise.all([bytes(one), bytes(other)]);
+  return a.every((byte, i) => byte === b[i]);
+}
+
+// Resolves to { file, stamp }. last: its stamp from the last save, if the design was saved under this
+// name. Nothing that is there gets replaced: after a change the picture gets the next number.
+// taken: more names that are in use.
+export async function keepFile(kind, name, picture, last, taken = []) {
+  try {
+    (await createImageBitmap(picture)).close();
+  } catch {
+    throw new Error('Only pictures work, such as PNG, JPG and WebP.');
+  }
+  const ending = kind === 'picture' ? name.match(/\.[a-z0-9]+$/i)?.[0].toLowerCase() ?? '.png' : '.png';
+  const clean = name.replace(/\.(png|jpe?g|webp|gif|bmp|avif)$/i, '').replace(/[<>:"/\\|?*\x00-\x1f]/g, '').replace(/^[. ]+|[. ]+$/g, '').slice(0, 100) || 'Picture';
+  let file = `${clean}${ending}`;
+  const get = () => filed('readonly', (box) => box.get([kind, file]));
+  const own = last ? await get() : null;
+  let stamp = own?.stamp;
+  if (!own || stamp !== last || !await same(own.picture, picture)) {
+    const inUse = last || taken.includes(file) || await get();
+    const plain = inUse ? clean.replace(/ \(\d+\)$/, '') : clean;
+    file = `${plain}${ending}`;
+    for (let n = 2; taken.includes(file) || await get(); n++) file = `${plain} (${n})${ending}`;
+    stamp = `${Date.now()}-${picture.size}`;
+    await filed('readwrite', (box) => box.put({ picture: new Blob([picture], { type: picture.type }), stamp }, [kind, file]));
+  }
+  return { file, stamp };
 }
