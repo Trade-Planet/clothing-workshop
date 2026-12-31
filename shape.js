@@ -235,7 +235,7 @@ export function drawShape(design) {
   ctx.globalAlpha = 1;
 
   // The parts: a line around them, a hole inside, and the paint shows through that. Where
-  // there is no paint it is white, as BrickPlanet shows the bare body.
+  // there is no paint it is see-through, also for the program it is opened in.
   const parts = new Path2D();
   for (const zone of seen(kind)) {
     const [dx, dy] = plan.places.get(zone.on);
@@ -255,8 +255,6 @@ export function drawShape(design) {
   ctx.setTransform(1, 0, 0, 1, 0, 0);
   ctx.globalCompositeOperation = 'destination-over';
   ctx.drawImage(paint, 0, 0);
-  ctx.fillStyle = '#fff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
   return canvas;
 }
 

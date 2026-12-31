@@ -4,6 +4,15 @@
 //   fixed: ['Text no longer disappears when you turn it (#12).'],
 export const NOTES = [
   {
+    version: '1.6',
+    date: '31 December 2026',
+    fixed: [
+      'Half see-through colours turned white in the saved picture. They now stay see-through, so the body colour of the avatar shows through them.',
+      'Save template, “To draw on”, was filled with white. Parts without paint are now see-through there, and half see-through colours stay as they are.',
+      'Pictures with half see-through colours keep those when you open them.',
+    ],
+  },
+  {
     version: '1.5',
     date: '30 December 2026',
     better: [

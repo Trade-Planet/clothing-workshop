@@ -1,5 +1,5 @@
 // One garment being made, in layers. Each has paint, with pictures and text lying on top.
-// `worn` is the finished picture, exactly what gets saved and what the avatar wears.
+// `worn` is what the avatar wears, on its white body. picture() makes the one that gets saved.
 // `art` is the same but keeps paint see-through, so that the template guide shows below it.
 // `flat` is `art` with the few pixels that parts share tidied up for the flat view.
 //
@@ -23,10 +23,13 @@ export function pixelsOf(image) {
   return ctx.getImageData(0, 0, SIZE, SIZE);
 }
 
-// A garment made elsewhere, the way BrickPlanet shows it: see-through paint is taken for solid.
-function solid(picture) {
+// With less paint than this, from 0 to 255, a pixel is bare.
+export const BARE = 5;
+
+// A garment made elsewhere, without the colours that are too see-through to see.
+function tidy(picture) {
   const { data } = picture;
-  for (let k = 3; k < data.length; k += 4) data[k] = data[k] > 1 ? 255 : 0; // 1 is bare, see compose
+  for (let k = 3; k < data.length; k += 4) if (data[k] < BARE) data[k] = 0;
   return picture;
 }
 
@@ -62,14 +65,19 @@ export function templateOf(kind) {
   return templates[kind] = { worn, rim };
 }
 
-// The soft edge of paint on a bare part is mixed with white, as BrickPlanet's preview shows it
-// solid. On a player with a body of another colour that would be a light line around everything,
-// so it is saved see-through as well: hardly there where there is little paint. It is not less than
-// FAINT, or a canvas forgets the colour.
+// The soft edge of paint on a bare part. BrickPlanet's avatars show it see-through, but its preview
+// shows it solid, which looks jagged. So it is both: mixed with white, as in the preview's body,
+// and saved more see-through than it is, or that white would be a light line around everything on
+// a body of another colour. It is not less than FAINT, or a canvas forgets the colour.
 const FAINT = 16;
 const NEAR = [];
 for (let y = -2; y <= 2; y++) for (let x = -2; x <= 2; x++) if (x || y) NEAR.push([x, y]);
 const FURTHER = [3, 4, 5, 6, 7, 8].flatMap((n) => [1, SIZE - 1, SIZE, SIZE + 1].flatMap((by) => [n * by, -n * by]));
+
+// Whether a pixel is in an area with the same see-through paint all over, and so not at the edge of one.
+const CORNERS = [-SIZE - 1, -SIZE, -1, 0]; // of the squares of four pixels it is in
+const isEven = (alphas, i) => alphas[i] > 24 && CORNERS.some((by) => (
+  [0, 1, SIZE, SIZE + 1].every((and) => Math.abs(alphas[i + by + and] - alphas[i]) < 16)));
 
 // The most paint around a pixel, itself included, if that pixel is at such an edge, or in a gap
 // too narrow to be bare, such as between two letters on a bare part. Otherwise 0.
@@ -81,14 +89,13 @@ export function edgeOf(alphas, worn, i) {
   for (const [dx, dy] of NEAR) {
     const other = i + dy * SIZE + dx;
     if (x + dx < 0 || x + dx >= SIZE || !worn[other]) continue;
-    if (alphas[other] < 3) bare = true;
+    if (alphas[other] < BARE) bare = true;
     else if (alphas[other] > most) most = alphas[other];
     if (alphas[other] > 230 && alphas[2 * i - other] > 230) gap = true; // paint on both sides
   }
-  bare ||= gap && FURTHER.some((by) => worn[i + by] && alphas[i + by] < 3);
-  return bare && most > 180 ? most : 0; // fainter than that it is shading
+  bare ||= gap && FURTHER.some((by) => worn[i + by] && alphas[i + by] < BARE);
+  return bare && most > 180 && !isEven(alphas, i) ? most : 0; // fainter than that it is shading
 }
-const faded = (alpha, most) => Math.max(FAINT, Math.round(255 * (alpha / most) ** 3));
 
 // Very thin lines are all edge, so they would hardly show. They get more paint.
 const THIN = 1.5;
@@ -97,31 +104,55 @@ function isThin(alphas, worn, i) { // bare on both sides one way, and paint on b
   for (const [dx, dy] of NEAR) {
     const [one, other] = [i + dy * SIZE + dx, i - dy * SIZE - dx];
     if (!worn[one] || !worn[other]) continue;
-    if (alphas[one] < 3 && alphas[other] < 3) across = true;
-    else if (alphas[one] > 2 && alphas[other] > 2) along = true;
+    if (alphas[one] < BARE && alphas[other] < BARE) across = true;
+    else if (alphas[one] >= BARE && alphas[other] >= BARE) along = true;
   }
   return across && along;
 }
 
-// The paint such an edge was made of, from what was saved.
-export function unfade(data, alphas, worn, i) {
+// Changes a pixel at such an edge to what is saved. most: see edgeOf.
+function fade(data, alphas, worn, i, most) {
   const k = i * 4;
-  const share = Math.cbrt(alphas[i] / 255);
-  for (let c = 0; c < 3; c++) data[k + c] = (data[k + c] - 255 * (1 - share)) / share;
-  data[k + 3] = (share * 255) / (isThin(alphas, worn, i) ? THIN : 1);
+  const share = Math.min(1, (alphas[i] / most) * (isThin(alphas, worn, i) ? THIN : 1));
+  for (let c = 0; c < 3; c++) data[k + c] = data[k + c] * share + 255 * (1 - share);
+  data[k + 3] = Math.max(FAINT, most * share ** 3);
 }
 
-// Shading is cloth: where it has no folds it still covers the body, or a player's own body colour
-// would show through in patches. So a part with shading gets a trace of it all over, too little to
-// see. The pelvis goes with the legs. Hands and shoes stay bare, unless the shading is on them.
-const TRACE = 4;
-export function asCloth(kind, paint) {
-  const { data } = paint;
+// Mixes a pixel with the white below it.
+function onWhite(data, k) {
+  const alpha = data[k + 3];
+  if (alpha === 255) return;
+  for (let c = 0; c < 3; c++) data[k + c] = (data[k + c] * alpha + 255 * (255 - alpha)) / 255;
+  data[k + 3] = 255;
+}
+
+// The other way round, for a saved picture.
+export function unfade(data, alphas, worn, i, most) {
+  const k = i * 4;
+  const share = Math.cbrt(alphas[i] / most);
+  if (share >= 1) return;
+  for (let c = 0; c < 3; c++) data[k + c] = (data[k + c] - 255 * (1 - share)) / share;
+  data[k + 3] = (most * share) / (isThin(alphas, worn, i) ? THIN : 1);
+}
+
+// The pixels of every part, such as a sleeve, as a list of lists.
+const groupsOf = (kind) => {
   const groups = new Map();
   for (const { group, patches } of KINDS[kind].zones) {
     if (!groups.has(group)) groups.set(group, []);
     for (const { index } of patches) groups.get(group).push(index);
   }
+  return groups;
+};
+
+// Shading is cloth: where it has no folds it still covers the body, or a player's own body colour
+// would show through in patches. So a part with shading gets a trace of it all over, too little to
+// see. The pelvis goes with the legs. Hands and shoes stay bare, unless the shading is on them.
+// See dress() for what becomes of it.
+const TRACE = 4;
+export function asCloth(kind, paint) {
+  const { data } = paint;
+  const groups = groupsOf(kind);
   const isShaded = (all) => {
     let [some, count] = [0, 0];
     for (const index of all) for (const i of index) { count++; if (data[i * 4 + 3] > 2) some++; }
@@ -258,12 +289,13 @@ const foldsOf = (kind, s) => (s.loose ? around(kind, sideOf(kind, s.on)) : new M
 // { id, type, image, body: the avatar it was placed on, on: the id of its side, x, y: its middle on
 // that one's flat view, scale, turn, flip, loose, ... }
 // where loose ones go on round the corners. shared says that undo steps have the same paint,
-// so it must be copied before painting. version is a new number whenever a layer that is not
+// so it must be copied before painting. shade says that it is ready-made shading as it came, and
+// cloth that it was that once. version is a new number whenever a layer that is not
 // being worked on may look different.
 let versions = 0;
 const STEPS = 50; // that undo can take back
 const newLayer = (name, paint = new ImageData(SIZE, SIZE)) => (
-  { id: crypto.randomUUID(), name, visible: true, opacity: 1, paint, stickers: [], shade: false, shared: false, version: ++versions });
+  { id: crypto.randomUUID(), name, visible: true, opacity: 1, paint, stickers: [], shade: false, cloth: false, shared: false, version: ++versions });
 const FIRST = 'Background';
 
 export class Design {
@@ -361,7 +393,7 @@ export class Design {
   shade(name, paint) {
     const old = this.layers.find((l) => l.shade && !l.stickers.length);
     if (old) Object.assign(old, { name, paint, shared: true, visible: true, version: ++versions });
-    else this.layers.splice(this.layers.indexOf(this.layer) + 1, 0, { ...newLayer(name, paint), shade: true, shared: true });
+    else this.layers.splice(this.layers.indexOf(this.layer) + 1, 0, { ...newLayer(name, paint), shade: true, cloth: true, shared: true });
     this.changed = true;
   }
 
@@ -405,7 +437,8 @@ export class Design {
     const solid = upper.opacity === 1; // then its pictures and text can stay as they are, on top
     if (solid) cover(paint, upper.paint, 1);
     else this.blend(paint, upper);
-    this.layers.splice(at - 1, 2, { ...lower, opacity: 1, paint, shared: false, shade: false, stickers: solid ? upper.stickers : [] });
+    this.dress(paint, this.layers.slice(0, at + 1), at - 1);
+    this.layers.splice(at - 1, 2, { ...lower, opacity: 1, paint, shared: false, shade: false, cloth: false, stickers: solid ? upper.stickers : [] });
     this.active = lower.id;
     if (!this.sticker) this.selected = null;
     this.changed = true;
@@ -481,7 +514,7 @@ export class Design {
   }
 
   // Replaces the whole design, with a picture or with layers from unpack().
-  replace({ image, paint = solid(pixelsOf(image)), layers = [newLayer(FIRST, paint)], active = layers[0].id }) {
+  replace({ image, paint = tidy(pixelsOf(image)), layers = [newLayer(FIRST, paint)], active = layers[0].id }) {
     Object.assign(this, { layers, active, selected: null, changed: true });
   }
 
@@ -653,11 +686,18 @@ export class Design {
     return this.stacks[place].picture;
   }
 
-  compose() {
+  // All layers together.
+  together() {
     const at = this.layers.indexOf(this.layer);
     this.done.data.set(this.stack('below', this.layers.slice(0, at)).data);
     this.blend(this.done, this.layer);
     if (at < this.layers.length - 1) cover(this.done, this.stack('above', this.layers.slice(at + 1)), 1);
+    return this.done;
+  }
+
+  // Shows the design as it is now, on the flat view and on the avatar.
+  compose() {
+    const { data } = this.together();
     this.artCtx.putImageData(this.done, 0, 0);
     const { hides } = KINDS[this.kind];
     if (hides.length) {
@@ -668,27 +708,65 @@ export class Design {
       this.flatCtx.putImageData(this.done, 0, 0);
       hides.forEach(([pixel], i) => { pixels[pixel] = own[i]; });
     }
-    // As BrickPlanet takes see-through paint for solid, mix it with the white body below it.
-    // With no paint the body is bare: white that is as see-through as can be, as a canvas
-    // forgets the colour of what is fully see-through and BrickPlanet would show that black.
-    const { data } = this.done;
     const { worn, rim } = templateOf(this.kind);
-    const alphas = this.alphas ??= new Uint8Array(SIZE * SIZE);
-    for (let i = 0; i < alphas.length; i++) alphas[i] = data[i * 4 + 3];
-    for (let i = 0; i < alphas.length; i++) {
-      let alpha = alphas[i];
-      if (alpha === 255 || (!alpha && !worn[i])) continue;
-      const k = i * 4;
-      let most = alpha && worn[i] ? edgeOf(alphas, worn, i) : 0;
-      if (most && isThin(alphas, worn, i)) [alpha, most] = [alpha, most].map((n) => Math.min(255, n * THIN));
-      for (let c = 0; c < 3; c++) data[k + c] = (data[k + c] * alpha + 255 * (255 - alpha)) / 255;
-      data[k + 3] = most ? faded(alpha, most) : alpha ? 255 : 1;
+    for (let k = 0; k < data.length; k += 4) { // the body below it is white
+      if (data[k + 3] || worn[k / 4]) onWhite(data, k);
     }
     const all = new Uint32Array(data.buffer);
     for (const [pixel, from] of rim) all[pixel] = all[from];
     this.wornCtx.putImageData(this.done, 0, 0);
     this.changed = false;
     return this.worn;
+  }
+
+  // Makes shading white cloth in a picture of these layers, or of the ones from a place on. Not on
+  // parts with more half see-through paint than bare spots: there the shading is as see-through.
+  dress(picture, layers, from = 0) {
+    const cloth = layers.filter((l, i) => i >= from && l.cloth && l.visible && l.opacity).map((l) => l.paint.data);
+    if (!cloth.length) return;
+    const [below, own] = [new ImageData(SIZE, SIZE), new ImageData(SIZE, SIZE)];
+    layers.forEach((layer, i) => {
+      if (i < from) this.blend(below, layer);
+      if (!layer.cloth) this.blend(own, layer);
+    });
+    for (const all of groupsOf(this.kind).values()) {
+      let [bare, half, count] = [0, 0, 0];
+      for (const index of all) for (const i of index) {
+        const alpha = own.data[i * 4 + 3];
+        count++;
+        if (alpha < BARE) bare++;
+        else if (alpha < 240) half++;
+      }
+      if (half > bare && half > count * 0.05) continue;
+      for (const index of all) for (const i of index) {
+        if (below.data[i * 4 + 3] < BARE && cloth.some((data) => data[i * 4 + 3])) onWhite(picture.data, i * 4);
+      }
+    }
+  }
+
+  // The picture for BrickPlanet, on a new canvas. Its avatars wear it over a body of the player's
+  // own colour, so see-through paint stays see-through. Its preview takes that for solid. Bare
+  // parts are white there, and as see-through as can be: a canvas forgets the colour of what is
+  // fully see-through, and the preview would show that black.
+  // half: whether much of it is half see-through, not counting the edges of things.
+  picture() {
+    const { data } = this.together();
+    this.dress(this.done, this.layers);
+    const { worn, rim } = templateOf(this.kind);
+    const alphas = Uint8Array.from({ length: SIZE * SIZE }, (_, i) => data[i * 4 + 3]);
+    let half = 0;
+    for (let i = 0; i < alphas.length; i++) {
+      if (alphas[i] === 255 || !worn[i]) continue;
+      const most = alphas[i] < BARE ? 0 : edgeOf(alphas, worn, i);
+      if (alphas[i] < BARE) data.set([255, 255, 255, 1], i * 4);
+      else if (most) fade(data, alphas, worn, i, most);
+      else if (alphas[i] < 240) half++;
+    }
+    const all = new Uint32Array(data.buffer);
+    for (const [pixel, from] of rim) all[pixel] = all[from];
+    const [canvas, ctx] = makeCanvas(SIZE, SIZE);
+    ctx.putImageData(this.done, 0, 0);
+    return { canvas, half: half > 1000 };
   }
 
   // The colour to see at a spot, as [red, green, blue], or null if nothing is painted there.
@@ -745,9 +823,9 @@ export async function pack({ layers, active }) {
   return {
     active,
     layers: await Promise.all(layers.map(async (layer) => {
-      const { id, name, visible, opacity, shade } = layer;
+      const { id, name, visible, opacity, shade, cloth } = layer;
       const stickers = layer.stickers.map(({ image, ...rest }) => rest);
-      return { id, name, visible, opacity, shade, stickers, paint: await fileOf(layer) };
+      return { id, name, visible, opacity, shade, cloth, stickers, paint: await fileOf(layer) };
     })),
   };
 }
@@ -765,6 +843,7 @@ async function unpack(kind, { active, layers, paint, stickers }) {
     active,
     layers: await Promise.all((layers ?? [{ paint, stickers }]).map(async ({ paint: file, stickers: list, ...rest }) => ({
       ...newLayer(FIRST, await createImageBitmap(file).then(pixelsOf).then((pixels) => (rest.shade ? asCloth(kind, pixels) : pixels))),
+      cloth: rest.shade, // from before that was kept
       ...rest,
       stickers: await Promise.all(list.map(async (s) => (
         { ...onFlat(kind, s), image: s.type === 'text' ? drawText(s) : await createImageBitmap(s.file) }))),

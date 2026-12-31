@@ -18,17 +18,17 @@
  "imports": {
   "three": "./lib/three.module.js?v=8003e39d",
   "./body.js": "./body.js?v=79281065",
-  "./design.js": "./design.js?v=5a1844a3",
+  "./design.js": "./design.js?v=1ae81423",
   "./flat.js": "./flat.js?v=7bba082a",
   "./guide.js": "./guide.js?v=2f1b09db",
   "./layout.js": "./layout.js?v=fb7cd906",
   "./light.js": "./light.js?v=653448ff",
   "./net.js": "./net.js?v=23bd8bb5",
-  "./notes.js": "./notes.js?v=8003ce5f",
+  "./notes.js": "./notes.js?v=de019e1a",
   "./picker.js": "./picker.js?v=1960ba35",
   "./shading.js": "./shading.js?v=5f988020",
-  "./shape.js": "./shape.js?v=5d1c0c06",
-  "./sheet.js": "./sheet.js?v=7ba0c03b",
+  "./shape.js": "./shape.js?v=c64bab4e",
+  "./sheet.js": "./sheet.js?v=8541b530",
   "./lib/three.module.js": "./lib/three.module.js?v=8003e39d",
   "./lib/OBJLoader.js": "./lib/OBJLoader.js?v=f5907fce",
   "./lib/OrbitControls.js": "./lib/OrbitControls.js?v=fffff246",
@@ -36,7 +36,7 @@
  }
 }</script>
 <script defer src="./needs.js?v=115b8d12"></script>
-<script type="module" src="./app.js?v=7dd239c3"></script>
+<script type="module" src="./app.js?v=1735ddae"></script>
 </head>
 <body>
 <header id="bar">
@@ -238,7 +238,7 @@
   <details><summary>Colours</summary>
     <p>Click a colour to mix your own, or type or paste a hex code such as #2A74C7.</p>
     <p>BrickPlanet’s light is strong, so colours look brighter on the avatar than the paint you pick. <b>On the avatar</b> shows how yours will look. Turn off <b>Avatar colours</b> to see the plain paint on the template.</p>
-    <p><b>Parts with no paint are bare</b>: the body shows there. It is white here, and on BrickPlanet it has the player’s own colour. Leave the hands without paint if you want no gloves. Shading counts as white cloth where there is no colour under it.</p>
+    <p><b>Parts with no paint are bare</b>: the body shows there. It is white here, and on BrickPlanet it has the player’s own colour. Leave the hands without paint if you want no gloves. It also shows through half see-through paint. Shading counts as white cloth where there is no colour under it.</p>
   </details>
 
   <details><summary>Layers and history</summary>
@@ -296,6 +296,7 @@
       <dt>I can’t paint</dt><dd>Check that the layer you picked is not hidden, and that Fill or Brush is on.</dd>
       <dt>My paint doesn’t show</dt><dd>A layer above may cover it. Hide that one to check.</dd>
       <dt>A part is white</dt><dd>It has no paint, so the body shows. Fill it with a colour.</dd>
+      <dt>See-through paint is solid on BrickPlanet</dt><dd>Only in the preview where you upload it. On players it is see-through.</dd>
       <dt>My work is gone</dt><dd>It is kept in one browser. A private window, another browser, or clearing your browser data starts empty. Pictures you downloaded are still on your computer.</dd>
       <dt>It is slow or jerky</dt><dd>Turn on hardware acceleration in your browser’s settings.</dd>
     </dl>

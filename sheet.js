@@ -6,7 +6,7 @@
 
 import { KINDS, SIZE } from './layout.js';
 import { boxOf, sideOf } from './net.js';
-import { edgeOf, makeCanvas, pixelsOf, templateOf, unfade } from './design.js';
+import { BARE, edgeOf, makeCanvas, pixelsOf, templateOf, unfade } from './design.js';
 
 // How far the paint goes on past the edge of a part. With less, BrickPlanet's small preview, which
 // blends pixels, shows the line and the background along the seams.
@@ -97,12 +97,10 @@ function labelsOf(kind) {
   return labels;
 }
 
-// The whole template with a design on it, on a new canvas.
+// The whole template with a design on it, on a new canvas. half: see Design.picture().
 export function drawSheet(design) {
   const { kind } = design;
-  const { changed } = design;
-  const paint = design.compose();
-  design.changed ||= changed; // what was still to be shown on the avatar still is
+  const { canvas: paint, half } = design.picture();
   const [canvas, ctx] = makeCanvas(SIZE, SIZE);
   const font = (size, bold) => { ctx.font = `${bold ? 700 : 500} ${size}px "Segoe UI", system-ui, "Helvetica Neue", Arial, sans-serif`; };
   ctx.fillStyle = BACK;
@@ -187,7 +185,7 @@ export function drawSheet(design) {
   ctx.fill(parts);
   ctx.globalCompositeOperation = 'destination-over';
   ctx.drawImage(paint, 0, 0);
-  return canvas;
+  return { canvas, half };
 }
 
 // ---- reading it back -------------------------------------------------------------
@@ -218,13 +216,16 @@ export function readSheet(image, kind) {
   const paint = new ImageData(SIZE, SIZE);
   const to = new Uint32Array(paint.data.buffer);
   const colours = new Uint32Array(from.buffer);
-  const bare = (i) => from[i * 4 + 3] < 3; // as we save parts without paint
+  const bare = (i) => from[i * 4 + 3] < BARE;
   const alphas = Uint8Array.from({ length: SIZE * SIZE }, (_, i) => from[i * 4 + 3]);
   // Some programs fill what is see-through with white. Then white is no paint, on a side with nothing else.
-  const filled = !alphas.some((alpha, i) => alpha < 3 && inside[i * 4 + 3] > 250);
+  const filled = !alphas.some((alpha, i) => alpha < BARE && inside[i * 4 + 3] > 250);
   const isWhite = (i) => from[i * 4] > 252 && from[i * 4 + 1] > 252 && from[i * 4 + 2] > 252;
   const { worn } = templateOf(kind);
-  for (let i = 0; i < alphas.length; i++) if (worn[i] && alphas[i] > 2 && alphas[i] < 255 && edgeOf(alphas, worn, i)) unfade(from, alphas, worn, i);
+  for (let i = 0; i < alphas.length; i++) {
+    const most = worn[i] && alphas[i] >= BARE && alphas[i] < 255 && edgeOf(alphas, worn, i);
+    if (most) unfade(from, alphas, worn, i, most);
+  }
   for (const { on, patches } of KINDS[kind].zones) {
     const all = patches.flatMap(({ index }) => [...index]);
     if (on.hidden && on.side === 'top') { // it is not on the template, so it takes the colour of the pelvis's front

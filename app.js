@@ -1037,6 +1037,9 @@ $('#name').addEventListener('input', (e) => { design().sheet.name = e.target.val
 
 let saving = false;
 // Resolves to the file's name, or null if it did not work.
+// To say when much of a saved picture is half see-through.
+const HALF = 'BrickPlanet’s preview shows see-through paint solid. On players it is see-through.';
+
 async function save() {
   const d = design();
   if (saving) return null;
@@ -1047,7 +1050,8 @@ async function save() {
     const { sheet } = d;
     const name = sheet.name.trim() || `My ${d.title.toLowerCase()}`;
     const layers = pack(d);
-    const picture = await new Promise((r) => drawSheet(d).toBlob(r)); // on our template, for BrickPlanet
+    const { canvas, half } = drawSheet(d); // on our template, for BrickPlanet
+    const picture = await new Promise((r) => canvas.toBlob(r));
     const last = sheet.file && stem(sheet.file) === name ? sheet.stamp : null;
     const { file, stamp } = await host.save(d.kind, `${name}.png`, picture, last);
     Object.assign(sheet, { name: stem(file), file, stamp });
@@ -1055,7 +1059,7 @@ async function save() {
     await keepLayers(d.kind, file, stamp, await layers).catch((err) => console.warn(err)); // the picture itself is safe
     drawButtons();
     keepNow(d, 'Saved');
-    toast(host.savedAs(file), 8000, d.kind);
+    toast(half ? `${host.savedAs(file)} ${HALF}` : host.savedAs(file), half ? 14_000 : 8000, d.kind);
     return file;
   } catch (err) {
     toast(`Not saved. ${err.message}`, 6000);
@@ -1127,13 +1131,13 @@ $('#template').addEventListener('click', (e) => { if (e.target === $('#template'
 async function saveTemplate(who) {
   const d = design();
   const file = `${d.sheet.name.trim() || `My ${d.title.toLowerCase()}`}${who && ` ${who}`} template.png`;
-  const canvas = who ? asOn(who, () => drawShape(d)) : drawSheet(d);
+  const { canvas, half } = who ? { canvas: asOn(who, () => drawShape(d)) } : drawSheet(d);
   if (who) d.changed = true; // the flat view goes back to the avatar in use
   const url = URL.createObjectURL(await new Promise((r) => canvas.toBlob(r)));
   el('a', { href: url, download: file }).click();
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
   toast(who ? `Downloaded “${file}”. Draw on it in any program, then drop it back on this page.`
-    : `Downloaded “${file}”. You can upload it to BrickPlanet as it is.`, 9000);
+    : `Downloaded “${file}”. You can upload it to BrickPlanet as it is.${half ? ` ${HALF}` : ''}`, half ? 14_000 : 9000);
 }
 for (const button of document.querySelectorAll('#template .choice')) {
   button.onclick = () => { $('#template').close(); saveTemplate(button.value); };
